@@ -40,6 +40,13 @@ jobs:
           MODO: ${{ inputs.completa && ' ' || '--rapido' }}
           AVISO_FICHEIRO: ${{ runner.temp }}/aviso.txt
         run: node atualizar-pagina.js $MODO
+      - name: Traduzir os resumos novos
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          if ! node traduzir.mjs --ver; then exit 0; fi
+          npm install --no-save --no-audit --no-fund --ignore-scripts @browsermt/bergamot-translator@0.4.9
+          node traduzir.mjs
       - name: Guardar
         id: guardar
         run: |

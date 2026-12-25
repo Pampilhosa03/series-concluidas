@@ -87,6 +87,7 @@ dialog::backdrop { background: rgb(20 4 8 / .72); }
 .scores dt { font-size: 14px; color: var(--soft); }
 .scores dd { margin: 0; font: 700 34px/1 var(--title); }
 .rest p { margin: 0 0 16px; max-width: 68ch; }
+.rest .note { margin-top: -8px; font-size: 14px; color: var(--soft); }
 .links { display: flex; flex-wrap: wrap; gap: 10px; }
 .links .main { background: var(--band); border-color: var(--band); color: #fff; }
 .links > :not(.main) { border: 1px solid var(--edge); color: var(--ink); }
