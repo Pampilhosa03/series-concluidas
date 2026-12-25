@@ -32,6 +32,11 @@
   </div>
 </header>
 <main id="series" tabindex="-1">
+  <div class="tabs" role="group" aria-label="Que séries ver">
+    <button type="button" id="tabDone" aria-pressed="true">Já acabaram</button>
+    <button type="button" id="tabSoon" aria-pressed="false">Quase a acabar</button>
+  </div>
+  <p id="soonNote" hidden>Estas estão na última temporada, ou têm-na já anunciada. Podes começar agora e apanhar o final quando sair.</p>
   <form id="filters" autocomplete="off" role="search" aria-label="Filtrar séries">
     <label class="wide">Procurar<input type="search" id="q" placeholder="Nome da série"></label>
     <label>Género<select id="genre"><option value="">Todos</option></select></label>

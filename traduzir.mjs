@@ -3,6 +3,7 @@
 // --ver: só diz se falta traduzir alguma coisa (código 0 se faltar, 1 se não).
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { paraPortugal } from './portugues.mjs';
 
 const DATA = new URL('pagina/resumos.json', import.meta.url);
 const data = JSON.parse(fs.readFileSync(DATA, 'utf8'));
@@ -46,7 +47,7 @@ const translator = new BatchTranslator(options, new Mozilla(options));
 const limit = setTimeout(() => { console.error('A tradução demorou demasiado.'); process.exit(1); }, 170e3);
 await Promise.all(todo.map(async ([path, t]) => {
   const { target } = await translator.translate({ from: 'en', to: 'pt', text: whole(t.en), html: false });
-  if (target.text.trim()) data[path] = { pt: target.text.trim(), auto: true };
+  if (target.text.trim()) data[path] = { pt: paraPortugal(target.text), auto: true };
 }));
 console.log(`Traduzidos: ${todo.length}`);
 clearTimeout(limit);

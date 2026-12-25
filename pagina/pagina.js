@@ -10,7 +10,7 @@ const genres = (s) => (s.genre || '').split(/\s*\/\s*/).filter(Boolean);
 const pt = (g) => GENRES[g] || g;
 const isNew = (s) => s.added && Date.now() - new Date(s.added + 'T00:00') < 14 * DAY;
 const id = (s) => s.path.replace(/^\/show\/|\/$/g, '').replace(/[^\w-]+/g, '-');
-const years = (s) => (s.years || '').replace(' - ', '–');
+const years = (s) => (s.years || '').replace(/^(\d+) - $/, 'desde $1').replace(' - ', '–');
 const score = (s) => s.score.toFixed(1).replace('.', ',');
 // Alguns finais incluem filmes ou regressos: só se mostra a data se bater com o ano em que a série acabou.
 const lastDay = (s) => s.ended && Math.abs(+s.ended.slice(0, 4) - +(/(\d{4})$/.exec(s.years) || [0, s.year])[1]) <= 1;
@@ -26,13 +26,25 @@ const ICON = {
 const metaBox = (n) => `<span class="meta ${n >= 61 ? 'good' : n >= 40 ? 'mid' : 'bad'}">${+n}</span>`;
 const tomato = (s) => s.critics ?? s.audience;
 const PAGE = 60;
+let lists = { done: [], soon: [] }, tab = 'done';
 let all = [], shown = [], limit = PAGE, texts = null;
+
+// Em que ponto está a última temporada.
+const day = (d) => new Date(d + 'T00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' });
+function finale(s) {
+  if (!lists.soon.includes(s)) return '';
+  const now = new Date().toLocaleDateString('sv');
+  if (s.ends && s.ends < now) return `O último episódio saiu a ${day(s.ends)}`;
+  if (s.starts && s.starts > now) return s.ends === s.starts ? `Última temporada sai toda a ${day(s.starts)}` : s.ends ? `Última temporada de ${day(s.starts)} a ${day(s.ends)}` : `Última temporada estreia a ${day(s.starts)}`;
+  if (s.starts) return s.ends ? `Acaba a ${day(s.ends)}` : 'A dar a última temporada';
+  return s.when >= +now.slice(0, 4) ? `Última temporada prevista para ${+s.when}` : 'Última temporada ainda sem data';
+}
 
 const card = (s, n) => {
   const marks = [s.score != null && `<span>${ICON.imdb}<i class="sr">IMDb</i> ${score(s)}</span>`, tomato(s) != null && `<span>${ICON.rt}<i class="sr">Rotten Tomatoes</i> ${+tomato(s)}%</span>`, s.meta != null && `<span>${ICON.mc}<i class="sr">Metascore</i>${metaBox(s.meta)}</span>`].filter(Boolean);
   return `<li><a class="show" href="#${id(s)}"><span class="cover">${picture(s, n > 5)}${isNew(s) ? '<span class="new">Nova</span>' : ''}${s.media != null ? `<span class="avg"><i>Média</i> ${+s.media}</span>` : ''}</span>
 <h3>${esc(s.title)}</h3>
-<p class="marks">${marks.join(' ') || '<span class="none">Ainda sem nota</span>'}</p>
+${finale(s) ? `<p class="finale">${finale(s)}</p>` : ''}<p class="marks">${marks.join(' ') || '<span class="none">Ainda sem nota</span>'}</p>
 <p>${esc([years(s), s.network, s.episodes && plural(s.episodes, 'episódio', 'episódios')].filter(Boolean).join(', '))}</p></a></li>`;
 };
 
@@ -65,17 +77,18 @@ function fill(s) {
   const t = texts?.[s.path];
   $('sheetBody').innerHTML = `<article class="sheet"><div class="cover">${picture(s)}</div>
 <div class="head"><h2 id="sheetTitle" tabindex="-1">${esc(s.title)}</h2>
-<p>${esc([years(s), s.network].filter(Boolean).join(', '))}<br>${esc(genres(s).map(pt).join(', '))}${size(s) ? '<br>' + size(s) : ''}${lastDay(s) ? '<br>Último episódio: ' + new Date(s.ended + 'T00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}</p></div>
+<p>${esc([years(s), s.network].filter(Boolean).join(', '))}<br>${esc(genres(s).map(pt).join(', '))}${size(s) ? '<br>' + size(s) : ''}${finale(s) ? '<br><strong>' + finale(s) + '</strong>' : ''}${lastDay(s) ? '<br>Último episódio: ' + new Date(s.ended + 'T00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}</p></div>
 <div class="rest">${s.media != null ? `<p class="total"><b>${+s.media}</b> Média de 0 a 100${sites(s) > 1 ? `, com ${sites(s)} sites` : ', só com um site'}</p>` : ''}${marks.length ? `<dl class="scores">${marks.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '<p>Ainda sem nota.</p>'}
 ${!texts ? '<p>A carregar o resumo…</p>' : t?.pt ? `<p>${esc(t.pt)}</p>${t.auto ? '<p class="note">Tradução automática.</p>' : ''}` : t?.en ? `<p lang="en">${esc(t.en)}</p>` : ''}
 <div class="links"><a class="button main" href="https://www.youtube.com/results?search_query=${q(`${s.title} ${s.year} official trailer`)}">Ver trailer</a>
 <button type="button" id="shareShow">Partilhar</button><a class="button" href="${info[1]}">${info[0]}</a>${/^tv\/[\w-]+$/.test(s.rt || '') ? `<a class="button" href="https://www.rottentomatoes.com/${s.rt}">Rotten Tomatoes</a>` : ''}${/^tv\/[\w-]+$/.test(s.mc || '') ? `<a class="button" href="https://www.metacritic.com/${s.mc}/">Metacritic</a>` : ''}</div></div>
 <button type="button" class="close" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 4l14 14M18 4L4 18" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/></svg></button></article>`;
   sheet.querySelector('.close').onclick = () => sheet.close();
-  $('shareShow').onclick = () => share(s.title, `${s.title} já acabou, dá para ver tudo de seguida.`, '#' + id(s));
+  $('shareShow').onclick = () => share(s.title, lists.soon.includes(s) ? `${s.title} está quase a acabar.` : `${s.title} já acabou, dá para ver tudo de seguida.`, '#' + id(s));
 }
 function route() {
-  const s = all.find((x) => '#' + id(x) === location.hash);
+  if (location.hash === '#quase-a-acabar') show('soon');
+  const s = every().find((x) => '#' + id(x) === location.hash);
   if (!s) { if (sheet.open) sheet.close(); return; }
   fill(s);
   if (!sheet.open) sheet.showModal();
@@ -85,7 +98,7 @@ function route() {
 }
 sheet.addEventListener('close', () => {
   document.title = 'Séries concluídas';
-  if (all.some((x) => '#' + id(x) === location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  if (every().some((x) => '#' + id(x) === location.hash)) history.replaceState(null, '', location.pathname + location.search);
 });
 sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
 addEventListener('hashchange', route);
@@ -129,14 +142,11 @@ $('more').onclick = () => {
 };
 $('clear').onclick = () => { const sort = $('sort').value; $('filters').reset(); $('sort').value = sort; draw(); $('q').focus(); };
 
-(async () => {
-  let data;
-  try {
-    const r = await fetch('series.json', { cache: 'no-cache' });
-    if (!r.ok) throw Error(r.status);
-    data = await r.json();
-  } catch { $('count').textContent = 'Não consegui carregar as séries. Recarrega a página.'; return; }
-  all = data.series;
+// ---------- Abas ----------
+const every = () => [...lists.done, ...lists.soon];
+function options() {
+  $('genre').length = 1;
+  $('year').innerHTML = '<option value="">Qualquer</option>';
   const count = {};
   for (const s of all) for (const g of genres(s)) count[g] = (count[g] || 0) + 1;
   for (const g of Object.keys(count).sort((a, b) => pt(a).localeCompare(pt(b), 'pt'))) $('genre').add(new Option(`${pt(g)} (${count[g]})`, g));
@@ -148,8 +158,39 @@ $('clear').onclick = () => { const sort = $('sort').value; $('filters').reset();
   group('Por década', tens.map((y) => new Option(`${y} a ${y + 9} (${inYears(y, y + 9)})`, `${y}-${y + 9}`)));
   group('Por ano', single.map((y) => new Option(`${y} (${inYears(y, y)})`, `${y}-${y}`)));
   $('freshBox').hidden = !all.some(isNew);
+  $('sort').options[0].text = tab === 'soon' ? 'Acabam mais cedo' : 'Acabaram há menos tempo';
+}
+function show(name) {
+  if (name === tab || !lists[name].length) return;
+  tab = name;
+  all = lists[name];
+  $('tabDone').setAttribute('aria-pressed', name === 'done');
+  $('tabSoon').setAttribute('aria-pressed', name === 'soon');
+  $('soonNote').hidden = name === 'done';
+  const sort = $('sort').value;
+  $('filters').reset();
+  options();
+  $('sort').value = sort;
+  draw();
+}
+$('tabDone').onclick = () => show('done');
+$('tabSoon').onclick = () => show('soon');
+
+(async () => {
+  let data;
+  try {
+    const r = await fetch('series.json', { cache: 'no-cache' });
+    if (!r.ok) throw Error(r.status);
+    data = await r.json();
+  } catch { $('count').textContent = 'Não consegui carregar as séries. Recarrega a página.'; return; }
+  lists = { done: data.series, soon: data.ending || [] };
+  $('tabSoon').hidden = !lists.soon.length;
+  $('tabDone').textContent = `Já acabaram (${lists.done.length})`;
+  $('tabSoon').textContent = `Quase a acabar (${lists.soon.length})`;
+  all = lists.done;
+  options();
   // Cartazes conhecidos: as mais votadas entre as bem cotadas.
-  $('wall').innerHTML = all.filter((s) => cover(s) && s.media >= 75).sort(desc('votes')).slice(0, 20).map((s) => picture(s)).join('');
+  $('wall').innerHTML = lists.done.filter((s) => cover(s) && s.media >= 75).sort(desc('votes')).slice(0, 20).map((s) => picture(s)).join('');
   const d = new Date(data.updated), old = Math.floor((Date.now() - d) / DAY);
   $('updated').textContent = `Notas atualizadas a ${d.toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' })}. A lista é verificada várias vezes por hora.` + (old > 2 ? ` Atenção: já não atualiza há ${old} dias.` : '');
   $('random').disabled = false;
@@ -157,7 +198,7 @@ $('clear').onclick = () => { const sort = $('sort').value; $('filters').reset();
   route();
   // Os resumos vêm à parte para a lista aparecer mais depressa.
   texts = await fetch('resumos.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => ({}));
-  const open = sheet.open && all.find((x) => '#' + id(x) === location.hash);
+  const open = sheet.open && every().find((x) => '#' + id(x) === location.hash);
   if (open) fill(open);
 
   // Quem deixar a página aberta também vê as séries novas.
@@ -165,7 +206,7 @@ $('clear').onclick = () => { const sort = $('sort').value; $('filters').reset();
     if (document.hidden || sheet.open || limit > PAGE || active()) return;
     try {
       const next = await (await fetch('series.json', { cache: 'no-cache' })).json();
-      if (next.series.length && next.series[0].path !== all[0].path) location.reload();
+      if (next.series.length && next.series[0].path !== lists.done[0].path) location.reload();
     } catch {}
   }, 5 * 60e3);
 })();

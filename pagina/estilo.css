@@ -133,3 +133,11 @@ footer p { max-width: 80ch; margin: 0 0 8px; }
 .total b { background: var(--band); color: #fff; font: 700 40px/1 var(--title); padding: 8px 12px; border-radius: 8px; }
 .more { display: flex; justify-content: center; margin: 36px 0 12px; }
 @media (min-width: 700px) { form .wide, form .order { grid-column: auto; } }
+
+/* Abas */
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 20px; }
+.tabs button { padding: 10px 8px; }
+.tabs button[aria-pressed="true"] { background: var(--band); border-color: var(--band); color: #fff; }
+#soonNote { margin: 0 0 18px; }
+.show .finale { font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+@media (min-width: 700px) { .tabs { display: flex; } .tabs button { padding: 10px 22px; } }

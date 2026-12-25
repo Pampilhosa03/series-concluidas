@@ -247,6 +247,86 @@ function notice(news) {
   return `${top.length === 1 ? 'Série nova concluída' : top.length + ' séries novas concluídas'}: ${names}\n${lines.join('\n')}\n`;
 }
 
+// ---------- Séries na última temporada ----------
+// O calendário de estreias do site marca as últimas temporadas que aí vêm.
+async function calendar() {
+  const html = await (await get(SITE + '/premieredates/')).text();
+  return html.split('<div class="premiere-item">').slice(1).filter((c) => c.includes('(Final Season)'))
+    .map((c) => /href="https?:\/\/[^"/]+(\/show\/\d{4}\/[^"]+)"/.exec(c)?.[1]).filter(Boolean);
+}
+// A Wikipédia completa com as que já começaram ou ainda não têm data.
+async function announced() {
+  const base = { action: 'query', format: 'json', formatversion: 2, generator: 'search', gsrlimit: 50, prop: 'extracts', exintro: 1, explaintext: 1, exlimit: 20, gsrsearch: 'insource:/last_aired *= *present/ "final season"' };
+  const pages = new Map();
+  for (let more = {}; more;) {
+    const r = await (await get('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ ...base, ...more }))).json();
+    if (r.error) throw new Error('Wikipédia: ' + r.error.info);
+    for (const p of r.query?.pages || []) if (p.extract) pages.set(p.title, p.extract);
+    more = r.continue?.excontinue ? r.continue : null;
+    await sleep(500);
+  }
+  const found = [];
+  for (const [title, extract] of pages) {
+    const line = extract.split(/(?<=[.!?])\s+/).find((x) => /\w+(th|rd|nd|st) and final (season|series)|final season (premiered|is set|will)/i.test(x));
+    if (!line) continue;
+    const when = /(?:releas|premier|expect|set )[^.]*\b(20\d\d)/.exec(line);
+    found.push({ title: title.replace(/ season \d+$/, '').replace(/ \([^)]*\)$/, ''), when: when ? +when[1] : null });
+  }
+  return found;
+}
+// Confirma no site que a série ainda está no ar e não foi cancelada nem dada como concluída.
+async function onAir(p) {
+  const r = await get(SITE + p, true);
+  if (!r) return null;
+  const html = await r.text();
+  const name = /pg-title-bar"><h2>(.*?)<\/h2>/.exec(html);
+  if (!name || !html.includes('class="status-onair"')) return null;
+  const flat = text(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, ''));
+  const m = / Network (.{2,40}?) Genre (.{2,60}?) (?:Seasons|Cast|\*|[A-Z]\w+ -)/.exec(flat);
+  return { title: text(name[1]), network: m?.[1] || '', genre: m?.[2] || '' };
+}
+async function lastSeasons(old, done, texts, today) {
+  const wanted = new Map(old.map((s) => [s.path, { when: s.when }]));
+  for (const p of await calendar()) wanted.set(p, { ...wanted.get(p), calendar: true });
+  for (const { title, when } of await announced()) {
+    const same = [...wanted.keys()].find((p) => p.split('/')[3] === norm(title).replace(/ /g, '-'));
+    if (same) { wanted.get(same).when = when; continue; }
+    const hit = (await tvmaze('/search/shows?q=' + encodeURIComponent(title))).map((r) => r.show).find((x) => norm(x.name) === norm(title) && x.status !== 'Ended' && x.premiered);
+    if (hit) wanted.set(`/show/${yearOf(hit)}/${norm(title).replace(/ /g, '-')}/`, { when });
+  }
+  const list = [];
+  await each([...wanted], 1, 400, async ([p, { when, calendar: listed }]) => {
+    if (done.has(p)) return;
+    const info = await onAir(p);
+    if (!info) return;
+    const s = { ...old.find((x) => x.path === p), path: p, year: +p.split('/')[2], ...info, years: p.split('/')[2] + ' - ' };
+    delete s.episodes; // cresce enquanto a temporada está a dar
+    await enrich(s, texts);
+    if (!s.tvmaze) return;
+    const seasons = (await tvmaze(`/shows/${s.tvmaze}/seasons`)).filter((x) => x.number < 1000);
+    const next = seasons.at(-1);
+    const back = new Date(Date.now() - 90 * DAY).toISOString().slice(0, 10);
+    // Só conta como última temporada a que ainda não acabou ou acabou há pouco; a anterior não serve.
+    const good = next?.premiereDate && (next.endDate || next.premiereDate) >= back && (listed || !when || next.premiereDate.startsWith(String(when)) || next.premiereDate <= today) ? next : null;
+    // O fim só é de fiar quando já se conhecem todos os episódios: no início só aparece o primeiro.
+    if (good?.endDate) {
+      const known = (await tvmaze(`/seasons/${good.id}/episodes`)).filter((e) => e.airdate).length;
+      if (known < (good.episodeOrder || 6)) good.endDate = null;
+    }
+    // Se a data que existe for a da temporada anterior, já anunciada outra, fica só o ano previsto.
+    const previous = good && when && +good.premiereDate.slice(0, 4) < when && (good.endDate || '') < today;
+    Object.assign(s, { season: good && !previous ? good.number : null, starts: good && !previous ? good.premiereDate : null, ends: good && !previous ? good.endDate || null : null, when: when || null });
+    delete s.ended;
+    list.push(s);
+  });
+  await scores(list, () => {});
+  try { await imdbScores(list); } catch (e) { console.warn('Aviso:', e.message); }
+  for (const s of list) s.media = average(s);
+  // Sem data de fim conhecida, conta com umas oito semanas de episódios.
+  const key = (s) => s.ends || (s.starts && new Date(+new Date(s.starts) + 56 * DAY).toISOString().slice(0, 10)) || (s.when ? `${s.when}-99` : '9999');
+  return list.sort((a, b) => key(a).localeCompare(key(b)) || a.title.localeCompare(b.title));
+}
+
 const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : d);
 (async () => {
   fs.mkdirSync(COVERS, { recursive: true });
@@ -259,18 +339,20 @@ const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')
 
   const daily = !FAST || !state || now - new Date(old.updated) > 23 * HOUR;
   // Uma série nova empurra as seguintes, por isso a última página da lista muda sempre que entra alguma.
-  if (!daily && mark(await listPage(state.last)) === state.mark) { console.log('Sem alterações.'); return; }
+  if (!daily && old.ending && mark(await listPage(state.last)) === state.mark) { console.log('Sem alterações.'); return; }
 
   const list = await wholeList(state?.last || 107);
   if (state && list.all.size < known.size * 0.9) throw new Error(`A lista encolheu de ${known.size} para ${list.all.size}; nada foi gravado.`);
   const series = [...list.all.values()].map((c) => ({ added: null, ...known.get(c.path), ...c }));
 
+  let ending = (old.ending || []).filter((s) => !list.all.has(s.path));
+
   function save(done) {
     for (const s of series) s.media = average(s);
     series.sort((a, b) => finalDate(b).localeCompare(finalDate(a)) || a.title.localeCompare(b.title));
     const updated = done && daily ? now.toISOString() : old.updated || now.toISOString();
-    fs.writeFileSync(TEXTS, `{\n${series.filter((s) => texts[s.path]).map((s) => `${JSON.stringify(s.path)}:${JSON.stringify(texts[s.path])}`).join(',\n')}\n}\n`);
-    fs.writeFileSync(DATA, `{"updated":"${updated}","series":[\n${series.map((s) => JSON.stringify(s)).join(',\n')}\n]}\n`);
+    fs.writeFileSync(TEXTS, `{\n${[...series, ...ending].filter((s) => texts[s.path]).map((s) => `${JSON.stringify(s.path)}:${JSON.stringify(texts[s.path])}`).join(',\n')}\n}\n`);
+    fs.writeFileSync(DATA, `{"updated":"${updated}","ending":[\n${ending.map((s) => JSON.stringify(s)).join(',\n')}\n],"series":[\n${series.map((s) => JSON.stringify(s)).join(',\n')}\n]}\n`);
   }
 
   // Séries novas, as acabadas há pouco e, por dia, algumas das antigas que não são vistas há mais tempo.
@@ -288,11 +370,16 @@ const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')
   try { await imdbScores(daily ? series : todo); } catch (e) { console.warn('Aviso:', e.message); }
   await scores(todo, save);
 
+  if (daily || !old.ending) {
+    try { ending = await lastSeasons(ending, list.all, texts, today); } catch (e) { console.warn('Aviso:', e.message); }
+    console.log(`Na última temporada: ${ending.length}`);
+  }
+
   // Só avisa das que acabaram há pouco, não das antigas que o site acrescente à lista.
   const news = state ? fresh.filter((s) => !known.has(s.path) && isRecent(s, now, 180)) : [];
   for (const s of news) s.added = today;
   save(true);
-  const keep = new Set(series.map((s) => s.cover));
+  const keep = new Set([...series, ...ending].map((s) => s.cover));
   for (const f of fs.readdirSync(COVERS)) if (!keep.has('capas/' + f)) fs.unlinkSync(path.join(COVERS, f));
   fs.writeFileSync(STATE, JSON.stringify({ last: list.last, mark: list.mark }) + '\n');
 
