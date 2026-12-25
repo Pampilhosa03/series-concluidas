@@ -1,0 +1,37 @@
+name: Relógio
+
+# O horário do GitHub pode atrasar-se muito ou nem arrancar. Este relógio não depende dele nem de nenhum computador:
+# espera (o tempo está no ambiente "relogio", em Settings > Environments, e não ocupa nenhuma máquina), manda atualizar
+# e volta a pôr-se a contar. Para o parar: desativar este workflow.
+on:
+  workflow_dispatch:
+
+# Nunca há mais do que um relógio a contar
+concurrency:
+  group: relogio
+
+permissions:
+  actions: write
+
+jobs:
+  tocar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: relogio
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Mandar atualizar e voltar a contar
+        run: |
+          lancar() {
+            for i in 1 2 3 4 5; do
+              if gh workflow run "$1" --ref main; then return 0; fi
+              sleep $((i * 20))
+            done
+            echo "::error::Não consegui lançar $1"; return 1
+          }
+          falhou=0
+          lancar relogio.yml || falhou=1
+          lancar atualizar.yml || falhou=1
+          exit $falhou

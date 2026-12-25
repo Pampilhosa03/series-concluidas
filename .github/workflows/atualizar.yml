@@ -130,3 +130,19 @@ jobs:
     steps:
       - id: pages
         uses: actions/deploy-pages@v5
+
+  # Se o relógio tiver parado, qualquer atualização volta a pô-lo a contar
+  relogio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Ver se o relógio está a contar
+        run: |
+          vivos=$(gh run list --workflow relogio.yml --limit 5 --json status --jq '[.[] | select(.status != "completed")] | length')
+          echo "Relógios a contar: $vivos"
+          if [ "$vivos" = 0 ]; then gh workflow run relogio.yml --ref main; fi
