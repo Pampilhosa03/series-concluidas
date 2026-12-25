@@ -24,7 +24,8 @@ const ROTATE = 60; // séries antigas cujas notas são renovadas por dia
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function get(url, missing) {
   for (let i = 0; ; i++) {
-    const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    const headers = { 'User-Agent': 'series-list-updater/1.0' }; // a Wikipédia trava pedidos sem identificação
+    const r = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
     if (r.ok) return r;
     // O Metacritic responde 301 sem destino nas páginas que deixou de ter.
     if (missing && [301, 404].includes(r.status)) return null;
@@ -288,7 +289,9 @@ async function onAir(p) {
 async function lastSeasons(old, done, texts, today) {
   const wanted = new Map(old.map((s) => [s.path, { when: s.when }]));
   for (const p of await calendar()) wanted.set(p, { ...wanted.get(p), calendar: true });
-  for (const { title, when } of await announced()) {
+  // Se a Wikipédia falhar, continua com as já conhecidas e com o calendário.
+  const more = await announced().catch((e) => { console.warn('Aviso:', e.message.slice(0, 60)); return []; });
+  for (const { title, when } of more) {
     const same = [...wanted.keys()].find((p) => p.split('/')[3] === norm(title).replace(/ /g, '-'));
     if (same) { wanted.get(same).when = when; continue; }
     const hit = (await tvmaze('/search/shows?q=' + encodeURIComponent(title))).map((r) => r.show).find((x) => norm(x.name) === norm(title) && x.status !== 'Ended' && x.premiered);
