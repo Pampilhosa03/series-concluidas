@@ -141,3 +141,4 @@ footer p { max-width: 80ch; margin: 0 0 8px; }
 #soonNote { margin: 0 0 18px; }
 .show .finale { font-weight: 600; color: var(--ink); margin-bottom: 4px; }
 @media (min-width: 700px) { .tabs { display: flex; } .tabs button { padding: 10px 22px; } }
+#checked { margin: -6px 0 18px; font-size: 16px; }

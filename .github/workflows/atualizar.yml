@@ -36,10 +36,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Procurar séries novas
+        id: procurar
         env:
           MODO: ${{ inputs.completa && ' ' || '--rapido' }}
           AVISO_FICHEIRO: ${{ runner.temp }}/aviso.txt
         run: node atualizar-pagina.js $MODO
+      # A página procura este passo, pelo nome, para dizer há quanto tempo a lista foi verificada
+      - name: Lista verificada
+        if: steps.procurar.outputs.falhou != 'sim'
+        run: date
       - name: Traduzir os resumos novos
         continue-on-error: true
         timeout-minutes: 4

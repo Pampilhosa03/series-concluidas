@@ -142,6 +142,36 @@ $('more').onclick = () => {
 };
 $('clear').onclick = () => { const sort = $('sort').value; $('filters').reset(); $('sort').value = sort; draw(); $('q').focus(); };
 
+// ---------- Última verificação ----------
+// O GitHub diz publicamente quando correu cada atualização; não é preciso chave nenhuma.
+const RUNS = 'https://api.github.com/repos/Pampilhosa03/series-concluidas/actions/workflows/atualizar.yml/runs?branch=main&status=success&per_page=3';
+let checked = null;
+function ago(ms) {
+  const min = Math.floor(ms / 6e4);
+  if (min < 1) return 'agora mesmo';
+  if (min < 60) return 'há ' + plural(min, 'minuto', 'minutos');
+  if (min < 48 * 60) return 'há ' + plural(Math.floor(min / 60), 'hora', 'horas');
+  return 'há ' + Math.floor(min / 1440) + ' dias';
+}
+function drawChecked() {
+  if (!checked) return;
+  const late = Date.now() - checked;
+  $('checked').textContent = `Lista verificada ${ago(late)}.` + (late > 6 * 36e5 ? ' Pode faltar alguma série que tenha acabado entretanto.' : '');
+  $('checked').hidden = false;
+}
+async function readChecked() {
+  try {
+    const { workflow_runs: runs } = await (await fetch(RUNS)).json();
+    for (const run of runs) {
+      const { jobs } = await (await fetch(run.jobs_url)).json();
+      const step = jobs.flatMap((j) => j.steps).find((s) => s.name === 'Lista verificada' && s.conclusion === 'success');
+      if (step) { checked = new Date(step.completed_at); break; }
+    }
+  } catch {}
+  drawChecked();
+}
+setInterval(drawChecked, 6e4);
+
 // ---------- Abas ----------
 const every = () => [...lists.done, ...lists.soon];
 function options() {
@@ -192,10 +222,11 @@ $('tabSoon').onclick = () => show('soon');
   // Cartazes conhecidos: as mais votadas entre as bem cotadas.
   $('wall').innerHTML = lists.done.filter((s) => cover(s) && s.media >= 75).sort(desc('votes')).slice(0, 20).map((s) => picture(s)).join('');
   const d = new Date(data.updated), old = Math.floor((Date.now() - d) / DAY);
-  $('updated').textContent = `Notas atualizadas a ${d.toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' })}. A lista é verificada várias vezes por hora.` + (old > 2 ? ` Atenção: já não atualiza há ${old} dias.` : '');
+  $('updated').textContent = `Notas atualizadas a ${d.toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' })}.` + (old > 2 ? ` Atenção: já não atualiza há ${old} dias.` : '');
   $('random').disabled = false;
   draw();
   route();
+  readChecked();
   // Os resumos vêm à parte para a lista aparecer mais depressa.
   texts = await fetch('resumos.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => ({}));
   const open = sheet.open && every().find((x) => '#' + id(x) === location.hash);
@@ -203,11 +234,13 @@ $('tabSoon').onclick = () => show('soon');
 
   // Quem deixar a página aberta também vê as séries novas.
   setInterval(async () => {
-    if (document.hidden || sheet.open || limit > PAGE || active()) return;
+    if (document.hidden) return;
+    readChecked();
+    if (sheet.open || limit > PAGE || active()) return;
     try {
       const next = await (await fetch('series.json', { cache: 'no-cache' })).json();
       if (next.series.length && next.series[0].path !== lists.done[0].path) location.reload();
     } catch {}
-  }, 5 * 60e3);
+  }, 10 * 60e3);
 })();
 }

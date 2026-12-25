@@ -395,6 +395,8 @@ const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')
   // Uma falha passageira não interessa: só conta como erro se já não atualizar há 2 dias.
   let recent = false;
   try { recent = FAST && Date.now() - new Date(JSON.parse(fs.readFileSync(DATA, 'utf8')).updated) < 48 * HOUR; } catch {}
+  // A página não pode dizer que a lista foi verificada quando o site não respondeu.
+  if (recent && process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'falhou=sim\n');
   if (recent) { console.log('::warning::' + e.message.replace(/\s+/g, ' ')); return; }
   console.error('ERRO:', e.message);
   process.exitCode = 1;
