@@ -119,7 +119,7 @@ async function enrich(s, texts) {
   const t = pick(await tvmaze('/search/shows?q=' + encodeURIComponent(s.title.replace(/ \(\d{4}\)$/, ''))), s.title, s.year, s.network, +(/(\d{4})$/.exec(s.years) || [0, s.year])[1]);
   if (!t) return;
   if (s.tvmaze && s.tvmaze !== t.id) {
-    for (const k of ['episodes', 'seasons', 'cover', 'imdb', 'score', 'votes', 'rt', 'critics', 'audience', 'mc', 'meta']) delete s[k];
+    for (const k of ['episodes', 'seasons', 'cover', 'imdb', 'score', 'votes', 'rt', 'critics', 'audience', 'mc', 'meta', 'tmdb']) delete s[k];
     delete texts[s.path];
   }
   s.tvmaze = t.id;
@@ -157,18 +157,18 @@ async function imdbScores(series) {
   if (rows < 1e5) throw new Error('ficheiro de notas do IMDb incompleto');
 }
 
-// O Wikidata liga o código do IMDb às páginas certas do Rotten Tomatoes e do Metacritic.
+// O Wikidata liga o código do IMDb às páginas certas do Rotten Tomatoes e do Metacritic e ao código do TMDB, que o SeriesGraph usa.
 async function links(series) {
   const found = new Map();
-  const ids = series.filter((s) => s.imdb && !(s.rt && s.mc)).map((s) => s.imdb);
+  const ids = series.filter((s) => s.imdb && !(s.rt && s.mc && s.tmdb)).map((s) => s.imdb);
   for (let i = 0; i < ids.length; i += 200) {
-    const q = `SELECT ?i ?r ?m WHERE { VALUES ?i { ${ids.slice(i, i + 200).map((x) => `"${x}"`).join(' ')} } ?x wdt:P345 ?i. OPTIONAL { ?x wdt:P1258 ?r } OPTIONAL { ?x wdt:P1712 ?m } }`;
+    const q = `SELECT ?i ?r ?m ?t WHERE { VALUES ?i { ${ids.slice(i, i + 200).map((x) => `"${x}"`).join(' ')} } ?x wdt:P345 ?i. OPTIONAL { ?x wdt:P1258 ?r } OPTIONAL { ?x wdt:P1712 ?m } OPTIONAL { ?x wdt:P4983 ?t } }`;
     const r = await fetch('https://query.wikidata.org/sparql', {
       method: 'POST', body: new URLSearchParams({ query: q, format: 'json' }),
       headers: { 'User-Agent': 'series-list-updater/1.0', Accept: 'application/sparql-results+json' }, signal: AbortSignal.timeout(40000),
     });
     if (!r.ok) throw new Error(r.status + ' Wikidata');
-    for (const b of (await r.json()).results.bindings) found.set(b.i.value, { rt: b.r?.value, mc: b.m?.value });
+    for (const b of (await r.json()).results.bindings) found.set(b.i.value, { rt: b.r?.value, mc: b.m?.value, tmdb: b.t?.value });
     await sleep(1000);
   }
   return found;
@@ -215,6 +215,7 @@ async function metacritic(s, link) {
 async function scores(list, save) {
   let found = new Map();
   try { found = await links(list); } catch (e) { console.warn('Aviso:', e.message); }
+  for (const s of list) if (/^\d+$/.test(found.get(s.imdb)?.tmdb || '')) s.tmdb = +found.get(s.imdb).tmdb;
   let n = 0;
   const [a, b] = await Promise.all([
     each(list, 2, 500, async (s) => { await rotten(s, found.get(s.imdb)?.rt); }),
