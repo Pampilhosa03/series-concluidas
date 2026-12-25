@@ -1,12 +1,12 @@
-// Traduz para português os resumos das séries novas em pagina/series.json, com o Bergamot (o tradutor do Firefox).
+// Traduz para português os resumos das séries novas em pagina/resumos.json, com o Bergamot (o tradutor do Firefox).
 // Corre todo aqui, sem chaves nem custos. Uso: node traduzir.mjs [--ver]
 // --ver: só diz se falta traduzir alguma coisa (código 0 se faltar, 1 se não).
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 
-const DATA = new URL('pagina/series.json', import.meta.url);
+const DATA = new URL('pagina/resumos.json', import.meta.url);
 const data = JSON.parse(fs.readFileSync(DATA, 'utf8'));
-const todo = data.series.filter((s) => s.summary && !s.resumo);
+const todo = Object.entries(data).filter(([, t]) => t.en && !t.pt);
 if (process.argv.includes('--ver')) process.exit(todo.length ? 0 : 1);
 if (!todo.length) process.exit(0);
 
@@ -41,16 +41,14 @@ class Mozilla extends TranslatorBacking {
 // Os resumos são cortados aos 600 caracteres: acaba na última frase completa.
 const whole = (t) => (/[.!?…"”)]$/.test(t) ? t : t.replace(/^([\s\S]*[.!?…]["”)]?)\s[\s\S]*$/, '$1'));
 
-const options = { workers: 1, batchSize: 1 };
+const options = { workers: 2, batchSize: 8 };
 const translator = new BatchTranslator(options, new Mozilla(options));
 const limit = setTimeout(() => { console.error('A tradução demorou demasiado.'); process.exit(1); }, 170e3);
-for (const s of todo) {
-  const { target } = await translator.translate({ from: 'en', to: 'pt', text: whole(s.summary), html: false });
-  if (!target.text.trim()) continue;
-  s.resumo = target.text.trim();
-  s.auto = true;
-  console.log('Traduzido:', s.title);
-}
+await Promise.all(todo.map(async ([path, t]) => {
+  const { target } = await translator.translate({ from: 'en', to: 'pt', text: whole(t.en), html: false });
+  if (target.text.trim()) data[path] = { pt: target.text.trim(), auto: true };
+}));
+console.log(`Traduzidos: ${todo.length}`);
 clearTimeout(limit);
-fs.writeFileSync(DATA, `{"updated":"${data.updated}","series":[\n${data.series.map((s) => JSON.stringify(s)).join(',\n')}\n]}\n`);
+fs.writeFileSync(DATA, `{\n${Object.entries(data).map(([k, t]) => `${JSON.stringify(k)}:${JSON.stringify(t)}`).join(',\n')}\n}\n`);
 process.exit(0);

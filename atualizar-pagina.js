@@ -1,7 +1,8 @@
-// Atualiza pagina/series.json e as imagens em pagina/capas com as séries concluídas do ismyshowcancelled.com
-// e as notas do IMDb e do Rotten Tomatoes. Os episódios, resumos e capas vêm do TVmaze. Uso: node atualizar-pagina.js [--rapido]
-// --rapido: vê só se a lista mudou e trata das séries novas; as notas todas são renovadas uma vez por dia.
-// Se houver séries novas e AVISO_FICHEIRO estiver definido, escreve lá o texto do aviso.
+// Mantém a lista de todas as séries concluídas do ismyshowcancelled.com em pagina/series.json, com as notas do
+// IMDb, do Rotten Tomatoes e do Metacritic. Episódios, resumos (pagina/resumos.json) e capas (pagina/capas) vêm do TVmaze.
+// Uso: node atualizar-pagina.js [--rapido]
+// --rapido: vê só se a lista mudou e trata das séries novas; uma vez por dia faz tudo na mesma.
+// Se houver séries acabadas há pouco e AVISO_FICHEIRO estiver definido, escreve lá o texto do aviso.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -11,19 +12,37 @@ const { createGunzip } = require('zlib');
 const SITE = 'https://www.ismyshowcancelled.com';
 const DIR = path.join(__dirname, 'pagina');
 const DATA = path.join(DIR, 'series.json');
+const TEXTS = path.join(DIR, 'resumos.json');
 const COVERS = path.join(DIR, 'capas');
-const MAX = 100;
+const STATE = path.join(__dirname, 'estado.json');
 const FAST = process.argv.includes('--rapido');
 const HOUR = 3600e3;
+const DAY = 24 * HOUR;
+const RECENT = 120; // dias em que as notas de uma série ainda mudam muito
+const ROTATE = 60; // séries antigas cujas notas são renovadas por dia
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function get(url) {
+async function get(url, missing) {
   for (let i = 0; ; i++) {
-    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
     if (r.ok) return r;
-    if (r.status !== 429 || i >= 3) throw new Error(r.status + ' ' + url);
-    await sleep(5000);
+    // O Metacritic responde 301 sem destino nas páginas que deixou de ter.
+    if (missing && [301, 404].includes(r.status)) return null;
+    if (![429, 502, 503].includes(r.status) || i >= 3) throw new Error(r.status + ' ' + url);
+    await sleep(5000 * (i + 1));
   }
+}
+// Trata de várias séries ao mesmo tempo, sem que o erro numa pare as outras.
+async function each(list, workers, gap, work) {
+  const queue = [...list];
+  let failed = 0;
+  await Promise.all(Array.from({ length: workers }, async () => {
+    for (let s; (s = queue.shift());) {
+      try { await work(s); } catch (e) { failed++; console.warn('Aviso:', s.title ?? s, e.message); }
+      await sleep(gap);
+    }
+  }));
+  return failed;
 }
 // O TVmaze permite cerca de 20 pedidos por cada 10 segundos.
 async function tvmaze(p) {
@@ -40,8 +59,8 @@ const norm = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().repl
 const yearOf = (s) => (s.premiered ? +s.premiered.slice(0, 4) : null);
 
 // Na dúvida prefere ficar sem nota a mostrar a nota errada: se o nome ou o ano não baterem certo, o canal tem de ser o mesmo.
-function pick(results, title, year, network) {
-  const want = norm(title);
+function pick(results, title, year, network, end) {
+  const want = norm(title.replace(/ \(\d{4}\)$/, ''));
   const shows = results.map((r) => r.show);
   const gap = (s) => (yearOf(s) ? Math.abs(yearOf(s) - year) : Infinity);
   const channel = (s) => {
@@ -50,14 +69,22 @@ function pick(results, title, year, network) {
   };
   const best = shows.filter((s) => norm(s.name) === want).sort((a, b) => gap(a) - gap(b))[0];
   if (best && (gap(best) <= 1 || (gap(best) <= 3 && channel(best)))) return best;
+  // Séries que estrearam noutro país uns anos antes: o nome é o mesmo e o ano em que acabaram também.
+  const sameEnd = (s) => Boolean(s.ended) && +s.ended.slice(0, 4) === end;
+  const abroad = shows.filter((s) => norm(s.name) === want && gap(s) <= 5 && sameEnd(s));
+  if (abroad.length === 1) return abroad[0];
   const bare = (s) => s.replace(/^the /, '');
   const b = bare(want);
   const near = shows.find((s) => {
     const a = bare(norm(s.name));
-    return gap(s) <= 1 && a && (a === b || a.startsWith(b + ' ') || b.startsWith(a + ' ') || a.endsWith(' ' + b));
+    return gap(s) <= 1 && a && (a === b || ((a.startsWith(b + ' ') || b.startsWith(a + ' ') || a.endsWith(' ' + b)) && channel(s)));
   });
   // Um único resultado com o ano certo costuma ser a mesma série com o título original.
-  return near || shows.find((s) => shows.length === 1 && gap(s) <= 1 && channel(s)) || null;
+  if (near) return near;
+  // Título traduzido: aceita-se se a estreia, o fim e o canal forem os mesmos e só houver uma assim.
+  const translated = shows.filter((s) => gap(s) === 0 && sameEnd(s) && channel(s));
+  if (translated.length === 1) return translated[0];
+  return shows.find((s) => shows.length === 1 && gap(s) <= 1 && channel(s)) || null;
 }
 
 function cards(html) {
@@ -66,19 +93,38 @@ function cards(html) {
     const name = /<h3>(.*?)<\/h3>/.exec(c);
     if (!link || !name) return null;
     const stat = (k) => text((new RegExp(`<span>${k}:[^<]*</span><span>(.*?)</span>`).exec(c) || [])[1]);
-    return { path: link[1], year: +link[2], title: text(name[1]), years: stat('Years'), network: stat('Network'), genre: stat('Genre') };
+    return { path: link[1], year: +link[2], title: text(name[1]), years: stat('Years').replace(' - 0000', ''), network: stat('Network'), genre: stat('Genre') };
   }).filter(Boolean);
 }
+// Lista por ordem alfabética: o robots.txt do site não permite usar as versões ordenadas (?sort=).
+const listPage = async (n) => cards(await (await get(`${SITE}/shows/concluded/page/${n}/`)).text());
+const mark = (list) => list.map((c) => c.path).join(' ');
 
-async function enrich(s) {
-  const t = pick(await tvmaze('/search/shows?q=' + encodeURIComponent(s.title)), s.title, s.year, s.network);
+async function wholeList(guess) {
+  const pages = new Map();
+  const failed = await each(Array.from({ length: guess }, (_, i) => i + 1), 2, 400, async (n) => pages.set(n, await listPage(n)));
+  if (failed) throw new Error(`${failed} páginas da lista falharam`);
+  let last = guess;
+  while (pages.get(last)?.length) { last++; await sleep(400); pages.set(last, await listPage(last)); }
+  while (last > 1 && !pages.get(last)?.length) last--;
+  const all = new Map();
+  for (let n = 1; n <= last; n++) for (const c of pages.get(n)) all.set(c.path, c);
+  if (!all.size) throw new Error('Não encontrei séries. O site pode ter mudado.');
+  return { all, last, mark: mark(pages.get(last)) };
+}
+
+async function enrich(s, texts) {
+  const t = pick(await tvmaze('/search/shows?q=' + encodeURIComponent(s.title.replace(/ \(\d{4}\)$/, ''))), s.title, s.year, s.network, +(/(\d{4})$/.exec(s.years) || [0, s.year])[1]);
   if (!t) return;
-  if (s.tvmaze !== t.id) { delete s.episodes; delete s.cover; delete s.resumo; delete s.auto; delete s.score; delete s.votes; }
-  Object.assign(s, {
-    tvmaze: t.id,
-    imdb: /^tt\d+$/.test(t.externals?.imdb || '') ? t.externals.imdb : null,
-    summary: text(t.summary).slice(0, 600),
-  });
+  if (s.tvmaze && s.tvmaze !== t.id) {
+    for (const k of ['episodes', 'seasons', 'cover', 'imdb', 'score', 'votes', 'rt', 'critics', 'audience', 'mc', 'meta']) delete s[k];
+    delete texts[s.path];
+  }
+  s.tvmaze = t.id;
+  s.ended = t.ended || null;
+  if (/^tt\d+$/.test(t.externals?.imdb || '')) s.imdb = t.externals.imdb;
+  const summary = text(t.summary).slice(0, 600);
+  if (summary && !texts[s.path]) texts[s.path] = { en: summary };
   if (!s.episodes) {
     const eps = await tvmaze(`/shows/${t.id}/episodes`);
     if (eps.length) { s.episodes = eps.length; s.seasons = new Set(eps.map((e) => e.season)).size; }
@@ -87,9 +133,8 @@ async function enrich(s) {
     const img = Buffer.from(await (await get(t.image.medium)).arrayBuffer());
     const ext = img[0] === 0xff ? 'jpg' : img[0] === 0x89 ? 'png' : null;
     if (ext) {
-      const file = `${t.id}.${ext}`;
-      fs.writeFileSync(path.join(COVERS, file), img);
-      s.cover = 'capas/' + file;
+      fs.writeFileSync(path.join(COVERS, `${t.id}.${ext}`), img);
+      s.cover = `capas/${t.id}.${ext}`;
     }
   }
 }
@@ -110,117 +155,153 @@ async function imdbScores(series) {
   if (rows < 1e5) throw new Error('ficheiro de notas do IMDb incompleto');
 }
 
-// O Wikidata liga o código do IMDb à página certa do Rotten Tomatoes.
-async function rtLinks(series) {
-  const ids = series.filter((s) => s.imdb && !s.rt).map((s) => `"${s.imdb}"`);
-  if (!ids.length) return new Map();
-  const q = `SELECT ?i ?r WHERE { VALUES ?i { ${ids.join(' ')} } ?x wdt:P345 ?i; wdt:P1258 ?r }`;
-  const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q),
-    { headers: { 'User-Agent': 'series-list-updater/1.0' }, signal: AbortSignal.timeout(20000) });
-  if (!r.ok) throw new Error(r.status + ' Wikidata');
-  return new Map((await r.json()).results.bindings.map((b) => [b.i.value, b.r.value]));
+// O Wikidata liga o código do IMDb às páginas certas do Rotten Tomatoes e do Metacritic.
+async function links(series) {
+  const found = new Map();
+  const ids = series.filter((s) => s.imdb && !(s.rt && s.mc)).map((s) => s.imdb);
+  for (let i = 0; i < ids.length; i += 200) {
+    const q = `SELECT ?i ?r ?m WHERE { VALUES ?i { ${ids.slice(i, i + 200).map((x) => `"${x}"`).join(' ')} } ?x wdt:P345 ?i. OPTIONAL { ?x wdt:P1258 ?r } OPTIONAL { ?x wdt:P1712 ?m } }`;
+    const r = await fetch('https://query.wikidata.org/sparql', {
+      method: 'POST', body: new URLSearchParams({ query: q, format: 'json' }),
+      headers: { 'User-Agent': 'series-list-updater/1.0', Accept: 'application/sparql-results+json' }, signal: AbortSignal.timeout(40000),
+    });
+    if (!r.ok) throw new Error(r.status + ' Wikidata');
+    for (const b of (await r.json()).results.bindings) found.set(b.i.value, { rt: b.r?.value, mc: b.m?.value });
+    await sleep(1000);
+  }
+  return found;
 }
 
-// Só lê as páginas das séries: o robots.txt do Rotten Tomatoes não permite usar a pesquisa.
+// Experimenta o endereço conhecido e depois os prováveis; nos prováveis confirma o nome e o ano.
+async function tryPages(s, base, known, guesses, read) {
+  const list = [...new Set([known, ...guesses])].filter((p) => /^tv\/[\w-]+$/.test(p || ''));
+  for (const p of list) {
+    const r = await get(base + p, true);
+    if (!r) { await sleep(300); continue; }
+    const got = read(await r.text());
+    if (p !== known && !(norm(got.name) === norm(s.title) && Math.abs(got.year - s.year) <= 1)) { await sleep(300); continue; }
+    return { page: p, ...got };
+  }
+  return null;
+}
+const parse = (html, re) => { try { return JSON.parse(re.exec(html)[1]); } catch { return null; } };
+
+// Só lê as páginas das séries: nenhum dos dois sites permite usar a pesquisa.
 async function rotten(s, link) {
   const slug = norm(s.title.replace(/\./g, '')).replace(/[^a-z0-9]+/g, '_');
-  const known = s.rt || link;
-  const paths = [...new Set([known, `tv/${slug}_${s.year}`, `tv/${slug}`])].filter((p) => /^tv\/[\w-]+$/.test(p || ''));
-  for (const p of paths) {
-    await sleep(500);
-    const r = await fetch('https://www.rottentomatoes.com/' + p, { signal: AbortSignal.timeout(20000) });
-    if (r.status === 404) continue;
-    if (!r.ok) throw new Error(r.status + ' Rotten Tomatoes');
-    const html = await r.text();
-    const json = (re) => { try { return JSON.parse(re.exec(html)[1]); } catch { return null; } };
-    const info = json(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
-    const card = json(/id="media-scorecard-json"[^>]*>([\s\S]*?)<\/script>/);
+  const got = await tryPages(s, 'https://www.rottentomatoes.com/', s.rt || link, [`tv/${slug}_${s.year}`, `tv/${slug}`], (html) => {
+    const info = parse(html, /<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    const card = parse(html, /id="media-scorecard-json"[^>]*>([\s\S]*?)<\/script>/);
     if (!info || !card) throw new Error('página do Rotten Tomatoes sem dados');
-    const name = norm(text(info.name).replace(/ \(\d{4}\)$/, ''));
-    const gap = Math.abs(parseInt(info.dateCreated, 10) - s.year);
-    if (p !== known && !(name === norm(s.title) && gap <= 1)) continue;
     const pct = (x) => { const n = parseInt(x?.scorePercent, 10); return Number.isNaN(n) ? null : n; };
-    Object.assign(s, { rt: p, critics: pct(card.criticsScore), audience: pct(card.audienceScore) });
-    return;
-  }
+    return { name: text(info.name).replace(/ \(\d{4}\)$/, ''), year: parseInt(info.dateCreated, 10), critics: pct(card.criticsScore), audience: pct(card.audienceScore) };
+  });
+  if (got) Object.assign(s, { rt: got.page, critics: got.critics, audience: got.audience });
+}
+async function metacritic(s, link) {
+  const slug = norm(s.title).replace(/[^a-z0-9]+/g, '-');
+  const got = await tryPages(s, 'https://www.metacritic.com/', s.mc || link, [`tv/${slug}`, `tv/${slug}-${s.year}`], (html) => {
+    const info = parse(html, /<script[^>]*data-hid="product-json-ld"[^>]*>([\s\S]*?)<\/script>/);
+    if (!info) throw new Error('página do Metacritic sem dados');
+    const rating = info.aggregateRating;
+    const n = rating?.name === 'Metascore' && rating.bestRating === 100 ? Math.round(+rating.ratingValue) : 0;
+    return { name: text(info.name).replace(/ \(\d{4}\)$/, ''), year: parseInt(info.datePublished, 10), meta: n > 0 ? n : null };
+  });
+  if (got) Object.assign(s, { mc: got.page, meta: got.meta });
 }
 
-async function rottenAll(series) {
-  let links = new Map(), failed = 0;
-  try { links = await rtLinks(series); } catch (e) { console.warn('Aviso:', e.message); }
-  const queue = [...series];
-  await Promise.all([1, 2].map(async () => {
-    for (let s; (s = queue.shift());) {
-      try { await rotten(s, links.get(s.imdb)); } catch (e) { failed++; console.warn('Aviso:', s.title, e.message); }
-    }
-  }));
-  return failed;
+async function scores(list, save) {
+  let found = new Map();
+  try { found = await links(list); } catch (e) { console.warn('Aviso:', e.message); }
+  let n = 0;
+  const [a, b] = await Promise.all([
+    each(list, 2, 500, async (s) => { await rotten(s, found.get(s.imdb)?.rt); }),
+    each(list, 2, 700, async (s) => { s.visto = new Date().toISOString().slice(0, 10); if (++n % 100 === 0) { save(); console.log(`Notas: ${n}`); } await metacritic(s, found.get(s.imdb)?.mc); }),
+  ]);
+  console.log(`Falhas: Rotten Tomatoes ${a}, Metacritic ${b}, em ${list.length} séries.`);
 }
+
+// Média de 0 a 100 em que cada site vale o mesmo. O Rotten Tomatoes conta com a média entre críticos e público.
+const mean = (l) => { const x = l.filter((n) => n != null); return x.length ? x.reduce((a, b) => a + b) / x.length : null; };
+function average(s) {
+  const m = mean([s.score != null ? s.score * 10 : null, mean([s.critics, s.audience]), s.meta]);
+  return m == null ? null : Math.round(m);
+}
+
+// Data do último episódio. Se o TVmaze não a tiver, ou não bater com o site, vale o fim do ano indicado no site.
+function finalDate(s) {
+  const year = +(/(\d{4})$/.exec(s.years) || [0, s.year])[1];
+  return s.ended && Math.abs(+s.ended.slice(0, 4) - year) <= 1 ? s.ended : `${year}`;
+}
+const isRecent = (s, now, days) => { const f = finalDate(s); return f.length === 4 ? +f >= now.getFullYear() : now - new Date(f) < days * DAY; };
 
 // Primeira linha: título. Resto: texto. Os nomes vêm de fora, por isso perdem os símbolos de formatação.
 function notice(news) {
   const plain = (t) => t.replace(/[@#<>[\]`*_|\\]/g, ' ').replace(/\s+/g, ' ').trim();
-  const top = [...news].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  const top = [...news].sort((a, b) => (b.media ?? -1) - (a.media ?? -1));
   const names = top.slice(0, 4).map((s) => plain(s.title)).join(', ') + (top.length > 4 ? ` e mais ${top.length - 4}` : '');
   const lines = top.map((s) => {
-    const marks = [s.score != null && `IMDb ${s.score.toFixed(1).replace('.', ',')}`, s.critics != null && `críticos ${s.critics}%`, s.audience != null && `público ${s.audience}%`].filter(Boolean);
+    const marks = [s.media != null && `média ${s.media}`, s.score != null && `IMDb ${s.score.toFixed(1).replace('.', ',')}`, s.critics != null && `Rotten Tomatoes ${s.critics}%`, s.meta != null && `Metascore ${s.meta}`].filter(Boolean);
     return `- **${plain(s.title)}** (${plain([s.years, s.network].filter(Boolean).join(', '))}): ${marks.join(', ') || 'ainda sem nota'}`;
   });
   return `${top.length === 1 ? 'Série nova concluída' : top.length + ' séries novas concluídas'}: ${names}\n${lines.join('\n')}\n`;
 }
 
+const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : d);
 (async () => {
   fs.mkdirSync(COVERS, { recursive: true });
-  const first = !fs.existsSync(DATA);
-  const old = first ? { series: [] } : JSON.parse(fs.readFileSync(DATA, 'utf8'));
+  const old = read(DATA, { series: [] });
+  const state = read(STATE, null);
+  const texts = read(TEXTS, {});
   const known = new Map(old.series.map((s) => [s.path, s]));
   const now = new Date();
   const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 
-  const listed = new Map();
-  for (let page = 1; page <= (first ? 5 : 10); page++) {
-    const found = cards(await (await get(`${SITE}/shows/concluded/page/${page}/?sort=3`)).text());
-    if (!found.length) { if (page === 1) throw new Error('Não encontrei séries. O site pode ter mudado.'); break; }
-    const fresh = found.filter((c) => !known.has(c.path) && !listed.has(c.path)).length;
-    for (const c of found) if (!listed.has(c.path)) listed.set(c.path, c);
-    if (!first && page >= 3 && !fresh) break;
+  const daily = !FAST || !state || now - new Date(old.updated) > 23 * HOUR;
+  // Uma série nova empurra as seguintes, por isso a última página da lista muda sempre que entra alguma.
+  if (!daily && mark(await listPage(state.last)) === state.mark) { console.log('Sem alterações.'); return; }
+
+  const list = await wholeList(state?.last || 107);
+  if (state && list.all.size < known.size * 0.9) throw new Error(`A lista encolheu de ${known.size} para ${list.all.size}; nada foi gravado.`);
+  const series = [...list.all.values()].map((c) => ({ added: null, ...known.get(c.path), ...c }));
+
+  function save(done) {
+    for (const s of series) s.media = average(s);
+    series.sort((a, b) => finalDate(b).localeCompare(finalDate(a)) || a.title.localeCompare(b.title));
+    const updated = done && daily ? now.toISOString() : old.updated || now.toISOString();
+    fs.writeFileSync(TEXTS, `{\n${series.filter((s) => texts[s.path]).map((s) => `${JSON.stringify(s.path)}:${JSON.stringify(texts[s.path])}`).join(',\n')}\n}\n`);
+    fs.writeFileSync(DATA, `{"updated":"${updated}","series":[\n${series.map((s) => JSON.stringify(s)).join(',\n')}\n]}\n`);
   }
 
-  const added = [];
-  const series = [...listed.values()].map((c) => {
-    const k = known.get(c.path);
-    if (!k && !first) added.push(c.title);
-    return { ...k, ...c, added: k ? k.added : first ? null : today };
+  // Séries novas, as acabadas há pouco e, por dia, algumas das antigas que não são vistas há mais tempo.
+  const fresh = series.filter((s) => !s.visto);
+  const seen = series.filter((s) => s.visto);
+  const recent = daily ? seen.filter((s) => isRecent(s, now, RECENT)) : [];
+  const older = daily ? seen.filter((s) => !recent.includes(s)).sort((a, b) => a.visto.localeCompare(b.visto)).slice(0, ROTATE) : [];
+  const todo = [...fresh, ...recent, ...older];
+
+  let n = 0;
+  const failed = await each(todo.filter((s) => !s.tvmaze || !older.includes(s)), 1, 0, async (s) => {
+    if (++n % 100 === 0) { save(); console.log(`TVmaze: ${n}`); }
+    await enrich(s, texts);
   });
-  for (const s of old.series) if (!listed.has(s.path)) series.push(s);
-  series.length = Math.min(series.length, MAX);
+  try { await imdbScores(daily ? series : todo); } catch (e) { console.warn('Aviso:', e.message); }
+  await scores(todo, save);
 
-  const full = !FAST || first || now - new Date(old.updated) > 23 * HOUR;
-  const key = (l) => JSON.stringify(l.map((s) => [s.path, s.title, s.years, s.network, s.genre]));
-  if (!full && key(series) === key(old.series)) { console.log('Sem alterações.'); return; }
-  const todo = full ? series : series.filter((s) => !known.has(s.path));
-
-  let failed = 0;
-  for (const s of todo) {
-    try { await enrich(s); } catch (e) { failed++; console.warn('Aviso:', s.title, e.message); }
-  }
-  if (full && failed > series.length / 2) throw new Error('O TVmaze falhou em mais de metade das séries; nada foi gravado.');
-
-  // Se o IMDb ou o Rotten Tomatoes falharem, ficam as notas da última vez.
-  try { await imdbScores(todo); } catch (e) { console.warn('Aviso:', e.message); }
-  const rtFailed = await rottenAll(todo);
-
+  // Só avisa das que acabaram há pouco, não das antigas que o site acrescente à lista.
+  const news = state ? fresh.filter((s) => !known.has(s.path) && isRecent(s, now, 180)) : [];
+  for (const s of news) s.added = today;
+  save(true);
   const keep = new Set(series.map((s) => s.cover));
   for (const f of fs.readdirSync(COVERS)) if (!keep.has('capas/' + f)) fs.unlinkSync(path.join(COVERS, f));
-  const lines = series.map((s) => JSON.stringify(s)).join(',\n');
-  fs.writeFileSync(DATA, `{"updated":"${full ? now.toISOString() : old.updated}","series":[\n${lines}\n]}\n`);
-  console.log(`OK. ${series.length} séries, ${series.filter((s) => s.score != null).length} com nota do IMDb, ${series.filter((s) => s.cover).length} capas, ${failed} falhas.`);
-  console.log(`Rotten Tomatoes: ${series.filter((s) => s.rt).length} encontradas, ${series.filter((s) => s.critics != null).length} com nota dos críticos, ${series.filter((s) => s.audience != null).length} com nota do público, ${rtFailed} falhas.`);
-  const news = series.filter((s) => added.includes(s.title) && !known.has(s.path));
+  fs.writeFileSync(STATE, JSON.stringify({ last: list.last, mark: list.mark }) + '\n');
+
+  const count = (k) => series.filter((s) => s[k] != null).length;
+  console.log(`OK. ${series.length} séries; IMDb ${count('score')}, críticos ${count('critics')}, público ${count('audience')}, Metascore ${count('meta')}, média ${count('media')}, capas ${count('cover')}; ${failed} falhas no TVmaze.`);
   if (news.length && process.env.AVISO_FICHEIRO) fs.writeFileSync(process.env.AVISO_FICHEIRO, notice(news));
-  console.log(first ? 'Primeira recolha.' : `Novas: ${added.length ? added.join('; ') : 'nenhuma'}`);
+  console.log(`Novas: ${news.length ? news.map((s) => s.title).join('; ') : 'nenhuma'}`);
 })().catch((e) => {
-  // De hora em hora uma falha passageira não interessa: só conta como erro se já não atualizar há 2 dias.
+  // Uma falha passageira não interessa: só conta como erro se já não atualizar há 2 dias.
   let recent = false;
   try { recent = FAST && Date.now() - new Date(JSON.parse(fs.readFileSync(DATA, 'utf8')).updated) < 48 * HOUR; } catch {}
   if (recent) { console.log('::warning::' + e.message.replace(/\s+/g, ' ')); return; }

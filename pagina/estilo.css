@@ -42,6 +42,7 @@ button:disabled { opacity: .7; cursor: default; }
 /* Filtros */
 main, footer { max-width: 1320px; margin: auto; padding: 28px var(--side); }
 form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+.order { grid-column: 1 / -1; }
 label { font-weight: 500; font-size: 15px; display: grid; gap: 5px; align-content: end; }
 .wide { grid-column: 1 / -1; }
 input[type=search], select { font: 16px/1.2 Barlow, system-ui, sans-serif; width: 100%; height: 48px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); color: var(--ink); }
@@ -97,7 +98,7 @@ footer p { max-width: 80ch; margin: 0 0 8px; }
 #toast:empty { display: none; }
 
 @media (min-width: 700px) {
-  form { grid-template-columns: 1.6fr repeat(4, 1fr); }
+  form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .wide { grid-column: auto; }
   .check { grid-column: 1 / -1; }
   ul { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 36px 22px; }
@@ -117,3 +118,18 @@ footer p { max-width: 80ch; margin: 0 0 8px; }
   *, *::before { transition: none !important; }
 }
 @media (forced-colors: active) { .cover, .scores, dialog { border: 1px solid; } }
+
+/* Notas */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.avg { position: absolute; right: 8px; bottom: 8px; background: #fff; color: #28090f; font: 700 26px/1 var(--title); padding: 6px 9px; border-radius: 6px; }
+.avg i { font: 600 14px/1 Barlow, sans-serif; }
+.show .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 4px; font-weight: 600; font-size: 16px; }
+.marks > span { display: inline-flex; align-items: center; gap: 5px; position: relative; }
+.meta { display: inline-grid; place-items: center; min-width: 27px; height: 24px; padding: 0 4px; border-radius: 4px; color: #fff; font: 700 15px/1 Arial, sans-serif; }
+.meta.good { background: #1d7a35; } .meta.mid { background: #f2c230; color: #000; } .meta.bad { background: #c4231c; }
+.scores .meta { font-size: 23px; height: 34px; min-width: 42px; }
+.scores dt { display: flex; align-items: center; gap: 6px; min-height: 22px; position: relative; }
+.rest .total { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; font-weight: 500; }
+.total b { background: var(--band); color: #fff; font: 700 40px/1 var(--title); padding: 8px 12px; border-radius: 8px; }
+.more { display: flex; justify-content: center; margin: 36px 0 12px; }
+@media (min-width: 700px) { form .wide, form .order { grid-column: auto; } }

@@ -2,8 +2,8 @@
 
 Página com as séries de televisão que já acabaram, das mais recentes para as mais antigas: https://pampilhosa03.github.io/series-concluidas/
 
-- A lista vem do [Is My Show Cancelled](https://www.ismyshowcancelled.com/shows/concluded/?sort=3) e é verificada de hora em hora.
-- As notas vêm dos [ficheiros públicos do IMDb](https://developer.imdb.com/non-commercial-datasets/), os episódios, os resumos e as capas do [TVmaze](https://www.tvmaze.com) (CC BY-SA) e as percentagens do [Rotten Tomatoes](https://www.rottentomatoes.com). São renovadas uma vez por dia.
+- A lista vem do [Is My Show Cancelled](https://www.ismyshowcancelled.com/shows/concluded/) e é verificada várias vezes por hora.
+- As notas vêm dos [ficheiros públicos do IMDb](https://developer.imdb.com/non-commercial-datasets/), os episódios, os resumos e as capas do [TVmaze](https://www.tvmaze.com) (CC BY-SA) e as percentagens do [Rotten Tomatoes](https://www.rottentomatoes.com). O Metascore vem do [Metacritic](https://www.metacritic.com). As notas das séries recentes são renovadas todos os dias e as das antigas aos poucos.
 - Quando há séries novas, é criado um aviso em [Issues](https://github.com/Pampilhosa03/series-concluidas/issues).
 - Os resumos das séries novas são traduzidos no próprio GitHub pelo [Bergamot](https://github.com/browsermt/bergamot-translator).
 

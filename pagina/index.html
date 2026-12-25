@@ -36,17 +36,19 @@
     <label class="wide">Procurar<input type="search" id="q" placeholder="Nome da série"></label>
     <label>Género<select id="genre"><option value="">Todos</option></select></label>
     <label>Tamanho<select id="size"><option value="">Qualquer</option><option value="1-10">Até 10 episódios</option><option value="11-40">11 a 40 episódios</option><option value="41-99999">Mais de 40</option></select></label>
-    <label>Nota mínima<select id="min"><option value="0">Todas</option><option value="6">6 ou mais</option><option value="7">7 ou mais</option><option value="7.5">7,5 ou mais</option><option value="8">8 ou mais</option></select></label>
-    <label>Ordenar<select id="sort"><option value="recent">Mais recentes</option><option value="score">Melhor nota</option><option value="critics">Críticos</option><option value="audience">Público</option><option value="short">Menos episódios</option></select></label>
+    <label>Ano de estreia<select id="year"><option value="">Qualquer</option></select></label>
+    <label>Média mínima<select id="min"><option value="0">Todas</option><option value="60">60 ou mais</option><option value="70">70 ou mais</option><option value="80">80 ou mais</option><option value="90">90 ou mais</option></select></label>
+    <label class="order">Ordenar<select id="sort"><option value="recent">Acabaram há menos tempo</option><option value="premiere">Estreia mais recente</option><option value="media">Melhor média</option><option value="score">IMDb</option><option value="tomato">Rotten Tomatoes</option><option value="meta">Metascore</option><option value="short">Menos episódios</option></select></label>
     <label class="check" id="freshBox" hidden><input type="checkbox" id="fresh">Só as novas</label>
   </form>
   <div class="bar"><h2><span id="count" role="status">A carregar as séries…</span></h2><button type="button" id="clear" class="text" hidden>Limpar filtros</button></div>
   <ul id="list"></ul>
+  <div class="more"><button type="button" id="more" hidden>Mostrar mais</button></div>
   <noscript><p>Esta página precisa de JavaScript para mostrar as séries.</p></noscript>
 </main>
 <footer>
   <p id="updated"></p>
-  <p>Lista do <a href="https://www.ismyshowcancelled.com/shows/concluded/?sort=3">Is My Show Cancelled</a>. Notas de 0 a 10 cedidas pelo <a href="https://www.imdb.com">IMDb</a>, usadas com autorização. Percentagens do <a href="https://www.rottentomatoes.com">Rotten Tomatoes</a>. Episódios, resumos (traduzidos) e capas do <a href="https://www.tvmaze.com">TVmaze</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt">CC BY-SA</a>).</p>
+  <p>Lista do <a href="https://www.ismyshowcancelled.com/shows/concluded/">Is My Show Cancelled</a>. Notas de 0 a 10 cedidas pelo <a href="https://www.imdb.com">IMDb</a>, usadas com autorização. Percentagens do <a href="https://www.rottentomatoes.com">Rotten Tomatoes</a> e Metascore do <a href="https://www.metacritic.com">Metacritic</a>. A média vai de 0 a 100 e cada site vale o mesmo; o Rotten Tomatoes conta com a média entre críticos e público. Episódios, resumos (traduzidos) e capas do <a href="https://www.tvmaze.com">TVmaze</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt">CC BY-SA</a>).</p>
 </footer>
 <dialog id="sheet" aria-labelledby="sheetTitle"><div id="sheetBody"></div></dialog>
 <div id="toast" role="status"></div>
