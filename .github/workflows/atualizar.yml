@@ -29,12 +29,12 @@ jobs:
       publicar: ${{ steps.guardar.outputs.mudou == 'sim' || github.event_name != 'schedule' }}
     env:
       TZ: Europe/Lisbon
-      AVISO_FICHEIRO: ${{ runner.temp }}/aviso.txt
     steps:
       - uses: actions/checkout@v7
       - name: Procurar séries novas
         env:
           MODO: ${{ inputs.completa && ' ' || '--rapido' }}
+          AVISO_FICHEIRO: ${{ runner.temp }}/aviso.txt
         run: node atualizar-pagina.js $MODO
       - name: Guardar
         id: guardar
@@ -50,6 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DONO: ${{ github.repository_owner }}
+          AVISO_FICHEIRO: ${{ runner.temp }}/aviso.txt
         run: |
           if [ ! -f "$AVISO_FICHEIRO" ]; then exit 0; fi
           { tail -n +2 "$AVISO_FICHEIRO"; echo; echo "Ver a página: https://${DONO,,}.github.io/${GITHUB_REPOSITORY#*/}/"; echo; echo "@$DONO"; } > "$RUNNER_TEMP/corpo.md"
