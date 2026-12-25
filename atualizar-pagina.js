@@ -331,6 +331,10 @@ async function lastSeasons(old, done, texts, today) {
   return list.sort((a, b) => key(a).localeCompare(key(b)) || a.title.localeCompare(b.title));
 }
 
+// Resultado em português simples na página de cada execução do GitHub.
+function report(line) {
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n');
+}
 const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : d);
 (async () => {
   fs.mkdirSync(COVERS, { recursive: true });
@@ -343,7 +347,11 @@ const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')
 
   const daily = !FAST || !state || now - new Date(old.updated) > 23 * HOUR;
   // Uma série nova empurra as seguintes, por isso a última página da lista muda sempre que entra alguma.
-  if (!daily && old.ending && mark(await listPage(state.last)) === state.mark) { console.log('Sem alterações.'); return; }
+  if (!daily && old.ending && mark(await listPage(state.last)) === state.mark) {
+    console.log('Sem alterações.');
+    report(`## Está atualizado\nA página tem as mesmas ${known.size} séries concluídas que o ismyshowcancelled.com.`);
+    return;
+  }
 
   const list = await wholeList(state?.last || 107);
   if (state && list.all.size < known.size * 0.9) throw new Error(`A lista encolheu de ${known.size} para ${list.all.size}; nada foi gravado.`);
@@ -390,6 +398,8 @@ const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')
   const count = (k) => series.filter((s) => s[k] != null).length;
   console.log(`OK. ${series.length} séries; IMDb ${count('score')}, críticos ${count('critics')}, público ${count('audience')}, Metascore ${count('meta')}, média ${count('media')}, capas ${count('cover')}; ${failed} falhas no TVmaze.`);
   if (news.length && process.env.AVISO_FICHEIRO) fs.writeFileSync(process.env.AVISO_FICHEIRO, notice(news));
+  const added = series.filter((s) => !known.has(s.path)).map((s) => s.title.replace(/[<>[\]`*_|\\]/g, ' '));
+  report(added.length ? `## Não estava atualizado, mas já está\nSéries que faltavam: ${added.join('; ')}. Aparecem na página dentro de um ou dois minutos.` : `## Está atualizado\nA página tem as mesmas ${series.length} séries concluídas que o ismyshowcancelled.com, e as notas foram renovadas.`);
   console.log(`Novas: ${news.length ? news.map((s) => s.title).join('; ') : 'nenhuma'}`);
 })().catch((e) => {
   // Uma falha passageira não interessa: só conta como erro se já não atualizar há 2 dias.
@@ -397,6 +407,7 @@ const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')
   try { recent = FAST && Date.now() - new Date(JSON.parse(fs.readFileSync(DATA, 'utf8')).updated) < 48 * HOUR; } catch {}
   // A página não pode dizer que a lista foi verificada quando o site não respondeu.
   if (recent && process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'falhou=sim\n');
+  if (recent) report('## Não consegui verificar\nO site não respondeu como devia. Fica para a próxima verificação.');
   if (recent) { console.log('::warning::' + e.message.replace(/\s+/g, ' ')); return; }
   console.error('ERRO:', e.message);
   process.exitCode = 1;
