@@ -142,3 +142,12 @@ footer p { max-width: 80ch; margin: 0 0 8px; }
 .show .finale { font-weight: 600; color: var(--ink); margin-bottom: 4px; }
 @media (min-width: 700px) { .tabs { display: flex; } .tabs button { padding: 10px 22px; } }
 #checked { margin: -6px 0 18px; font-size: 16px; }
+
+/* Séries e filmes */
+nav { display: inline-flex; gap: 4px; margin-bottom: 18px; padding: 4px; border-radius: 10px; background: var(--deep); }
+nav a { min-height: 44px; padding: 8px 20px; display: inline-flex; align-items: center; border-radius: 7px; color: #fff; font-weight: 600; font-size: 17px; text-decoration: none; }
+nav a[aria-current] { background: #fff; color: var(--band); }
+@media (hover: hover) { nav a:not([aria-current]):hover { text-decoration: underline; } }
+#note { margin: 0 0 18px; max-width: 68ch; }
+.rest .out { padding: 12px 16px; border-left: 4px solid var(--band); background: var(--card); border-radius: 0 8px 8px 0; }
+.out strong { font: 700 26px/1.15 var(--title); }

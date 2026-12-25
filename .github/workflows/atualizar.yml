@@ -45,6 +45,18 @@ jobs:
       - name: Lista verificada
         if: steps.procurar.outputs.falhou != 'sim'
         run: date
+      # Uma falha nos filmes não pode travar as séries
+      - name: Procurar filmes
+        id: filmes
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          AVISO_FICHEIRO: ${{ runner.temp }}/aviso-filmes.txt
+        run: node atualizar-filmes.js
+      - name: Filmes verificados
+        if: steps.filmes.outcome == 'success'
+        run: date
       - name: Traduzir os resumos novos
         continue-on-error: true
         timeout-minutes: 4
@@ -59,38 +71,46 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add pagina estado.json
-          git commit -m 'Atualizar séries'
+          git commit -m 'Atualizar séries e filmes'
           git push
           echo 'mudou=sim' >> "$GITHUB_OUTPUT"
       - name: Avisar
         env:
           GH_TOKEN: ${{ github.token }}
           DONO: ${{ github.repository_owner }}
-          AVISO_FICHEIRO: ${{ runner.temp }}/aviso.txt
         run: |
-          if [ ! -f "$AVISO_FICHEIRO" ]; then exit 0; fi
-          { tail -n +2 "$AVISO_FICHEIRO"; echo; echo "Ver a página: https://${DONO,,}.github.io/${GITHUB_REPOSITORY#*/}/"; echo; echo "@$DONO"; } > "$RUNNER_TEMP/corpo.md"
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "$(head -n 1 "$AVISO_FICHEIRO")" --body-file "$RUNNER_TEMP/corpo.md"
+          pagina="https://${DONO,,}.github.io/${GITHUB_REPOSITORY#*/}/"
+          avisar() {
+            if [ ! -f "$1" ]; then return 0; fi
+            { tail -n +2 "$1"; echo; echo "Ver a página: $2"; echo; echo "@$DONO"; } > "$RUNNER_TEMP/corpo.md"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$(head -n 1 "$1")" --body-file "$RUNNER_TEMP/corpo.md"
+          }
+          avisar "$RUNNER_TEMP/aviso.txt" "$pagina"
+          avisar "$RUNNER_TEMP/aviso-filmes.txt" "${pagina}filmes.html"
       - name: Avisar no telemóvel
         env:
           CANAL: ${{ secrets.NTFY_CANAL }}
           TESTE: ${{ inputs.testar_aviso }}
           DONO: ${{ github.repository_owner }}
-          AVISO_FICHEIRO: ${{ runner.temp }}/aviso.txt
         run: |
-          if [ "$TESTE" = true ] && [ ! -f "$AVISO_FICHEIRO" ]; then
-            printf 'Teste: os avisos funcionam\nQuando acabar uma série nova, recebes um aviso como este.\n' > "$AVISO_FICHEIRO"
+          pagina="https://${DONO,,}.github.io/${GITHUB_REPOSITORY#*/}/"
+          if [ "$TESTE" = true ] && [ ! -f "$RUNNER_TEMP/aviso.txt" ]; then
+            printf 'Teste: os avisos funcionam\nQuando acabar uma série ou sair um filme, recebes um aviso como este.\n' > "$RUNNER_TEMP/aviso.txt"
           fi
-          if [ -z "$CANAL" ] || [ ! -f "$AVISO_FICHEIRO" ]; then exit 0; fi
-          jq -n --arg topic "$CANAL" --arg title "$(head -n 1 "$AVISO_FICHEIRO")" \
-            --arg message "$(tail -n +2 "$AVISO_FICHEIRO" | sed 's/\*\*//g')" \
-            --arg click "https://${DONO,,}.github.io/${GITHUB_REPOSITORY#*/}/" \
-            '{topic: $topic, title: $title, message: $message, click: $click, tags: ["tv"]}' |
-            curl -sS --fail --retry 4 --retry-all-errors --max-time 20 -o /dev/null -d @- https://ntfy.sh/ \
-            && echo 'Aviso enviado.' || echo '::warning::O aviso para o telemóvel falhou.'
+          avisar() {
+            if [ -z "$CANAL" ] || [ ! -f "$1" ]; then return 0; fi
+            jq -n --arg topic "$CANAL" --arg title "$(head -n 1 "$1")" \
+              --arg message "$(tail -n +2 "$1" | sed 's/\*\*//g')" \
+              --arg click "$2" --arg tag "$3" \
+              '{topic: $topic, title: $title, message: $message, click: $click, tags: [$tag]}' |
+              curl -sS --fail --retry 4 --retry-all-errors --max-time 20 -o /dev/null -d @- https://ntfy.sh/ \
+              && echo 'Aviso enviado.' || echo '::warning::O aviso para o telemóvel falhou.'
+          }
+          avisar "$RUNNER_TEMP/aviso.txt" "$pagina" tv
+          avisar "$RUNNER_TEMP/aviso-filmes.txt" "${pagina}filmes.html" clapper
       # Para os telemóveis não misturarem ficheiros antigos com novos
       - name: Marcar a versão
-        run: sed -i -E "s/(estilo\.css|pagina\.js)\"/\1?v=${GITHUB_RUN_ID}\"/" pagina/index.html
+        run: sed -i -E "s/(estilo\.css|pagina\.js|filmes\.js)\"/\1?v=${GITHUB_RUN_ID}\"/" pagina/index.html pagina/filmes.html
       - uses: actions/upload-pages-artifact@v5
         if: steps.guardar.outputs.mudou == 'sim' || github.event_name != 'schedule'
         with:

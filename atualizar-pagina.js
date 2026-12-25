@@ -176,12 +176,12 @@ async function links(series) {
 
 // Experimenta o endereço conhecido e depois os prováveis; nos prováveis confirma o nome e o ano.
 async function tryPages(s, base, known, guesses, read) {
-  const list = [...new Set([known, ...guesses])].filter((p) => /^tv\/[\w-]+$/.test(p || ''));
+  const list = [...new Set([known, ...guesses])].filter((p) => /^(tv|m|movie)\/[\w-]+$/.test(p || ''));
   for (const p of list) {
     const r = await get(base + p, true);
     if (!r) { await sleep(300); continue; }
     const got = read(await r.text());
-    if (p !== known && !(norm(got.name) === norm(s.title) && Math.abs(got.year - s.year) <= 1)) { await sleep(300); continue; }
+    if (p !== known && !(norm(got.name) === norm(s.en || s.title) && Math.abs(got.year - s.year) <= 1)) { await sleep(300); continue; }
     return { page: p, ...got };
   }
   return null;
@@ -189,9 +189,9 @@ async function tryPages(s, base, known, guesses, read) {
 const parse = (html, re) => { try { return JSON.parse(re.exec(html)[1]); } catch { return null; } };
 
 // Só lê as páginas das séries: nenhum dos dois sites permite usar a pesquisa.
-async function rotten(s, link) {
-  const slug = norm(s.title.replace(/\./g, '')).replace(/[^a-z0-9]+/g, '_');
-  const got = await tryPages(s, 'https://www.rottentomatoes.com/', s.rt || link, [`tv/${slug}_${s.year}`, `tv/${slug}`], (html) => {
+async function rotten(s, link, kind = 'tv') {
+  const slug = norm((s.en || s.title).replace(/\./g, '')).replace(/[^a-z0-9]+/g, '_');
+  const got = await tryPages(s, 'https://www.rottentomatoes.com/', s.rt || link, [`${kind}/${slug}_${s.year}`, `${kind}/${slug}`], (html) => {
     const info = parse(html, /<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     const card = parse(html, /id="media-scorecard-json"[^>]*>([\s\S]*?)<\/script>/);
     if (!info || !card) throw new Error('página do Rotten Tomatoes sem dados');
@@ -200,9 +200,9 @@ async function rotten(s, link) {
   });
   if (got) Object.assign(s, { rt: got.page, critics: got.critics, audience: got.audience });
 }
-async function metacritic(s, link) {
-  const slug = norm(s.title).replace(/[^a-z0-9]+/g, '-');
-  const got = await tryPages(s, 'https://www.metacritic.com/', s.mc || link, [`tv/${slug}`, `tv/${slug}-${s.year}`], (html) => {
+async function metacritic(s, link, kind = 'tv') {
+  const slug = norm(s.en || s.title).replace(/[^a-z0-9]+/g, '-');
+  const got = await tryPages(s, 'https://www.metacritic.com/', s.mc || link, [`${kind}/${slug}`, `${kind}/${slug}-${s.year}`], (html) => {
     const info = parse(html, /<script[^>]*data-hid="product-json-ld"[^>]*>([\s\S]*?)<\/script>/);
     if (!info) throw new Error('página do Metacritic sem dados');
     const rating = info.aggregateRating;
@@ -212,16 +212,16 @@ async function metacritic(s, link) {
   if (got) Object.assign(s, { mc: got.page, meta: got.meta });
 }
 
-async function scores(list, save) {
+async function scores(list, save, film) {
   let found = new Map();
   try { found = await links(list); } catch (e) { console.warn('Aviso:', e.message); }
   for (const s of list) if (/^\d+$/.test(found.get(s.imdb)?.tmdb || '')) s.tmdb = +found.get(s.imdb).tmdb;
   let n = 0;
   const [a, b] = await Promise.all([
-    each(list, 2, 500, async (s) => { await rotten(s, found.get(s.imdb)?.rt); }),
-    each(list, 2, 700, async (s) => { s.visto = new Date().toISOString().slice(0, 10); if (++n % 100 === 0) { save(); console.log(`Notas: ${n}`); } await metacritic(s, found.get(s.imdb)?.mc); }),
+    each(list, 2, 500, async (s) => { await rotten(s, found.get(s.imdb)?.rt, film ? 'm' : 'tv'); }),
+    each(list, 2, 700, async (s) => { s.visto = new Date().toISOString().slice(0, 10); if (++n % 100 === 0) { save(); console.log(`Notas: ${n}`); } await metacritic(s, found.get(s.imdb)?.mc, film ? 'movie' : 'tv'); }),
   ]);
-  console.log(`Falhas: Rotten Tomatoes ${a}, Metacritic ${b}, em ${list.length} séries.`);
+  console.log(`Falhas: Rotten Tomatoes ${a}, Metacritic ${b}, em ${list.length} ${film ? 'filmes' : 'séries'}.`);
 }
 
 // Média de 0 a 100 em que cada site vale o mesmo. O Rotten Tomatoes conta com a média entre críticos e público.
@@ -337,7 +337,7 @@ function report(line) {
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + '\n');
 }
 const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : d);
-(async () => {
+async function main() {
   fs.mkdirSync(COVERS, { recursive: true });
   const old = read(DATA, { series: [] });
   const state = read(STATE, null);
@@ -402,7 +402,8 @@ const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')
   const added = series.filter((s) => !known.has(s.path)).map((s) => s.title.replace(/[<>[\]`*_|\\]/g, ' '));
   report(added.length ? `## Não estava atualizado, mas já está\nSéries que faltavam: ${added.join('; ')}. Aparecem na página dentro de um ou dois minutos.` : `## Está atualizado\nA página tem as mesmas ${series.length} séries concluídas que o ismyshowcancelled.com, e as notas foram renovadas.`);
   console.log(`Novas: ${news.length ? news.map((s) => s.title).join('; ') : 'nenhuma'}`);
-})().catch((e) => {
+}
+if (require.main === module) main().catch((e) => {
   // Uma falha passageira não interessa: só conta como erro se já não atualizar há 2 dias.
   let recent = false;
   try { recent = FAST && Date.now() - new Date(JSON.parse(fs.readFileSync(DATA, 'utf8')).updated) < 48 * HOUR; } catch {}
@@ -413,3 +414,6 @@ const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')
   console.error('ERRO:', e.message);
   process.exitCode = 1;
 });
+
+// A recolha dos filmes (atualizar-filmes.js) usa as mesmas notas.
+module.exports = { get, each, imdbScores, scores, average };
