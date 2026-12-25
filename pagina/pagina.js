@@ -12,6 +12,8 @@ const isNew = (s) => s.added && Date.now() - new Date(s.added + 'T00:00') < 14 *
 const id = (s) => s.path.replace(/^\/show\/|\/$/g, '').replace(/[^\w-]+/g, '-');
 const years = (s) => (s.years || '').replace(' - ', '–');
 const score = (s) => s.score.toFixed(1).replace('.', ',');
+// Alguns finais incluem filmes ou regressos: só se mostra a data se bater com o ano em que a série acabou.
+const lastDay = (s) => s.ended && Math.abs(+s.ended.slice(0, 4) - +(/(\d{4})$/.exec(s.years) || [0, s.year])[1]) <= 1;
 const cover = (s) => /^capas\/\d+\.(jpg|png)$/.test(s.cover || '') ? s.cover : '';
 const size = (s) => s.episodes ? `${plural(s.seasons, 'temporada', 'temporadas')}, ${plural(s.episodes, 'episódio', 'episódios')}` : '';
 const picture = (s, lazy) => cover(s) ? `<img src="${cover(s)}" width="210" height="295" alt=""${lazy ? ' loading="lazy" decoding="async"' : ''}>` : `<b aria-hidden="true">${esc(s.title)}</b>`;
@@ -63,7 +65,7 @@ function fill(s) {
   const t = texts?.[s.path];
   $('sheetBody').innerHTML = `<article class="sheet"><div class="cover">${picture(s)}</div>
 <div class="head"><h2 id="sheetTitle" tabindex="-1">${esc(s.title)}</h2>
-<p>${esc([years(s), s.network].filter(Boolean).join(', '))}<br>${esc(genres(s).map(pt).join(', '))}${size(s) ? '<br>' + size(s) : ''}${s.ended ? '<br>Último episódio: ' + new Date(s.ended + 'T00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}</p></div>
+<p>${esc([years(s), s.network].filter(Boolean).join(', '))}<br>${esc(genres(s).map(pt).join(', '))}${size(s) ? '<br>' + size(s) : ''}${lastDay(s) ? '<br>Último episódio: ' + new Date(s.ended + 'T00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}</p></div>
 <div class="rest">${s.media != null ? `<p class="total"><b>${+s.media}</b> Média de 0 a 100${sites(s) > 1 ? `, com ${sites(s)} sites` : ', só com um site'}</p>` : ''}${marks.length ? `<dl class="scores">${marks.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '<p>Ainda sem nota.</p>'}
 ${!texts ? '<p>A carregar o resumo…</p>' : t?.pt ? `<p>${esc(t.pt)}</p>${t.auto ? '<p class="note">Tradução automática.</p>' : ''}` : t?.en ? `<p lang="en">${esc(t.en)}</p>` : ''}
 <div class="links"><a class="button main" href="https://www.youtube.com/results?search_query=${q(`${s.title} ${s.year} official trailer`)}">Ver trailer</a>
