@@ -26,12 +26,12 @@ jobs:
         run: |
           lancar() {
             for i in 1 2 3 4 5; do
-              if gh workflow run "$1" --ref main; then return 0; fi
+              if gh workflow run "$@" --ref main; then return 0; fi
               sleep $((i * 20))
             done
             echo "::error::Não consegui lançar $1"; return 1
           }
           falhou=0
           lancar relogio.yml || falhou=1
-          lancar atualizar.yml || falhou=1
+          lancar atualizar.yml -f relogio=true || falhou=1
           exit $falhou
