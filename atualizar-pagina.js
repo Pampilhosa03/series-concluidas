@@ -24,7 +24,8 @@ const ROTATE = 60; // séries antigas cujas notas são renovadas por dia
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function get(url, missing) {
   for (let i = 0; ; i++) {
-    const headers = { 'User-Agent': 'series-list-updater/1.0' }; // a Wikipédia trava pedidos sem identificação
+    // A Wikipédia pede identificação a quem faz pedidos automáticos.
+    const headers = url.includes('.wikipedia.org/') ? { 'User-Agent': 'series-list-updater/1.0' } : {};
     const r = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
     if (r.ok) return r;
     // O Metacritic responde 301 sem destino nas páginas que deixou de ter.
