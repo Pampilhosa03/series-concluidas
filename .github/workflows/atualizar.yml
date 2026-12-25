@@ -9,6 +9,10 @@ on:
         description: Renovar já todas as notas
         type: boolean
         default: false
+      testar_aviso:
+        description: Mandar um aviso de teste para o telemóvel
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -55,6 +59,23 @@ jobs:
           if [ ! -f "$AVISO_FICHEIRO" ]; then exit 0; fi
           { tail -n +2 "$AVISO_FICHEIRO"; echo; echo "Ver a página: https://${DONO,,}.github.io/${GITHUB_REPOSITORY#*/}/"; echo; echo "@$DONO"; } > "$RUNNER_TEMP/corpo.md"
           gh issue create --repo "$GITHUB_REPOSITORY" --title "$(head -n 1 "$AVISO_FICHEIRO")" --body-file "$RUNNER_TEMP/corpo.md"
+      - name: Avisar no telemóvel
+        env:
+          CANAL: ${{ secrets.NTFY_CANAL }}
+          TESTE: ${{ inputs.testar_aviso }}
+          DONO: ${{ github.repository_owner }}
+          AVISO_FICHEIRO: ${{ runner.temp }}/aviso.txt
+        run: |
+          if [ "$TESTE" = true ] && [ ! -f "$AVISO_FICHEIRO" ]; then
+            printf 'Teste: os avisos funcionam\nQuando acabar uma série nova, recebes um aviso como este.\n' > "$AVISO_FICHEIRO"
+          fi
+          if [ -z "$CANAL" ] || [ ! -f "$AVISO_FICHEIRO" ]; then exit 0; fi
+          jq -n --arg topic "$CANAL" --arg title "$(head -n 1 "$AVISO_FICHEIRO")" \
+            --arg message "$(tail -n +2 "$AVISO_FICHEIRO" | sed 's/\*\*//g')" \
+            --arg click "https://${DONO,,}.github.io/${GITHUB_REPOSITORY#*/}/" \
+            '{topic: $topic, title: $title, message: $message, click: $click, tags: ["tv"]}' |
+            curl -sS --fail --retry 4 --retry-all-errors --max-time 20 -o /dev/null -d @- https://ntfy.sh/ \
+            && echo 'Aviso enviado.' || echo '::warning::O aviso para o telemóvel falhou.'
       - uses: actions/upload-pages-artifact@v5
         if: steps.guardar.outputs.mudou == 'sim' || github.event_name != 'schedule'
         with:
