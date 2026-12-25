@@ -1,88 +1,54 @@
 <!DOCTYPE html>
 <html lang="pt-PT"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Séries concluídas</title>
 <meta name="robots" content="noindex">
-<meta name="description" content="Lista de séries de televisão já concluídas, para escolher a próxima maratona. Cada série tem capa, nota, temporadas, episódios, resumo e links para IMDb e trailer. Dá para ordenar, filtrar por nota e ver só as novas. Faixa carmim no topo e capas em lista; uma watchlist ou guia de binge watch.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#1c0a10);--ink:light-dark(#2a0d15,#fdebe7);--soft:light-dark(#6d4a52,#d0a9ad);--line:light-dark(#f0d9d6,#40202a);--link:light-dark(#a3122f,#ff9d9d);--band:#a3122f;--new:#ffd9cf}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
-header{background:var(--band);color:#fff}
-header>div,main,footer{max-width:1240px;margin:auto;padding:28px max(16px,4vw)}
-h1{font-size:clamp(34px,6vw,52px);line-height:1.05;font-weight:800;margin:0 0 8px}
-header p{margin:0 0 20px}
-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
-label{font-size:14px;display:grid;gap:4px;flex:1 1 150px;max-width:240px}
-label.box{display:flex;align-items:center;gap:8px;min-height:44px;flex:none;font-size:16px}
-select{font:inherit;font-size:16px;height:44px;padding:0 10px;border:0;border-radius:6px;background:#fff;color:#2a0d15;width:100%}
-input{width:22px;height:22px;accent-color:#2a0d15}
-:focus-visible{outline:3px solid var(--ink);outline-offset:2px}header :focus-visible{outline-color:#fff}
-ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));column-gap:40px}
-ul.one{grid-template-columns:minmax(0,760px)}
-li{display:grid;grid-template-columns:clamp(96px,26vw,132px) minmax(0,1fr);gap:16px;padding:20px 0;border-bottom:1px solid var(--line);align-items:start}
-.cover{aspect-ratio:210/295;width:100%;border-radius:6px;background:var(--band);color:#fff;display:grid;place-items:center;text-align:center;font-weight:800;font-size:14px;padding:8px;overflow:hidden}
-img.cover{object-fit:cover;padding:0;display:block}
-.top{display:flex;gap:12px;justify-content:space-between;align-items:start}
-h2{font-size:20px;line-height:1.2;margin:0;overflow-wrap:anywhere}
-.score{flex:none;font-size:30px;font-weight:800;line-height:1;white-space:nowrap}.none{font-size:14px;font-weight:600;color:var(--soft);line-height:1.4}
-li p{margin:6px 0 0}.meta{color:var(--soft);font-size:14px}
-.sum{font-size:15px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.new{display:inline-block;background:var(--new);color:#2a0d15;font-size:13px;font-weight:600;padding:1px 8px;border-radius:4px;margin-bottom:4px}
-.rt{display:inline-flex;flex-wrap:wrap;gap:0 14px;align-items:baseline;margin-top:6px;min-height:44px;font-size:15px}.rt b{font-size:18px}.rt span:first-child{flex-basis:100%}
-nav{display:flex;flex-wrap:wrap;gap:0 18px}
-a{color:var(--link)}nav a{min-height:44px;display:inline-flex;align-items:center;font-weight:600}
-footer{color:var(--soft);font-size:14px}
-</style></head><body>
-<header><div>
-<h1>Séries concluídas</h1>
-<p id="status" role="status">A carregar as séries…</p>
-<form id="filters" autocomplete="off">
-<label>Ordenar<select id="sort"><option value="recent">Ordem do site</option><option value="score">Melhor nota</option><option value="short">Menos episódios</option></select></label>
-<label>Nota mínima<select id="min"><option value="0">Todas</option><option value="6">6 ou mais</option><option value="7">7 ou mais</option><option value="7.5">7,5 ou mais</option><option value="8">8 ou mais</option></select></label>
-<label class="box"><input type="checkbox" id="fresh">Só as novas</label>
-</form></div></header>
-<main><ul id="list"></ul><p id="empty" hidden>Nenhuma série com estes filtros.</p></main>
-<footer>Lista do <a href="https://www.ismyshowcancelled.com/shows/concluded/?sort=3">Is My Show Cancelled</a>. Nota grande, resumos e capas do <a href="https://www.tvmaze.com">TVmaze</a> (CC BY-SA). Percentagens dos críticos e do público do <a href="https://www.rottentomatoes.com">Rotten Tomatoes</a>. «?» quer dizer que não é certo ser a mesma série. A lista é verificada de hora em hora e as notas uma vez por dia. As novas ficam marcadas durante 14 dias.</footer>
-<script>
-{
-const $=i=>document.getElementById(i);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const plural=(n,a,b)=>n+' '+(n===1?a:b);
-const DAY=864e5,controls=['sort','min','fresh'];
-let data={series:[]},covers={};
-const isNew=s=>s.added&&Date.now()-new Date(s.added+'T00:00')<14*DAY;
-const card=s=>{
-  const q=encodeURIComponent,main=s.imdb?['IMDb','https://www.imdb.com/title/'+q(s.imdb)+'/']:s.tvmaze?['TVmaze','https://www.tvmaze.com/shows/'+q(s.tvmaze)]:['Procurar no IMDb','https://www.imdb.com/find/?s=tt&q='+q(s.title)];
-  const meta=[s.years,s.network,s.genre].filter(Boolean).join(' · ');
-  const size=s.episodes?plural(s.seasons,'temporada','temporadas')+', '+plural(s.episodes,'episódio','episódios'):'';
-  const pct=n=>n!=null?`<b>${esc(n)}%</b>`:'sem nota';
-  const rt=s.rt?`<a class="rt" href="https://www.rottentomatoes.com/${esc(s.rt)}"><span>Rotten Tomatoes:</span><span>críticos ${pct(s.critics)}</span><span>público ${pct(s.audience)}</span></a>`:'';
-  const src=covers[s.path];
-  return `<li>${src?`<img class="cover" alt="" src="${esc(src)}">`:`<div class="cover">${esc(s.title)}</div>`}
-<div>${isNew(s)?'<span class="new">Nova</span>':''}<div class="top"><h2>${esc(s.title)}</h2>${s.score!=null?`<span class="score">${esc(s.score.toFixed(1).replace('.',','))}${s.sure?'':'?'}</span>`:'<span class="score none">sem nota</span>'}</div>
-<p class="meta">${esc(meta)}${size?'<br>'+esc(size):''}</p>${rt}${s.summary?`<p class="sum">${esc(s.summary)}</p>`:''}
-<nav><a href="${main[1]}">${main[0]}</a><a href="https://www.youtube.com/results?search_query=${q(s.title+' '+s.year+' official trailer')}">Trailer</a><a href="https://www.ismyshowcancelled.com${esc(s.path)}">Ficha</a></nav></div></li>`};
-const draw=()=>{
-  const min=+$('min').value,sort=$('sort').value;
-  const by={score:(a,b)=>(b.score??-1)-(a.score??-1),recent:()=>0,short:(a,b)=>(a.episodes??1e9)-(b.episodes??1e9)}[sort];
-  const rows=data.series.filter(s=>(!min||s.score>=min)&&(!$('fresh').checked||isNew(s))).sort(by);
-  $('list').className=sort==='recent'?'one':'';
-  $('list').innerHTML=rows.map(card).join('');
-  $('empty').hidden=rows.length>0;
-  $('empty').textContent=$('fresh').checked&&!data.series.some(isNew)?'Ainda não há séries novas desde a última atualização.':'Nenhuma série com estes filtros.';
-};
-$('filters').addEventListener('submit',e=>e.preventDefault());
-for(const c of controls)$(c).addEventListener('change',draw);
-const load=async f=>{const r=await fetch(f,{cache:'no-cache'});if(!r.ok)throw Error(r.status);return r.json()};
-(async()=>{
-  try{data=await load('series.json')}catch{$('status').textContent='Não consegui carregar as séries. Recarrega a página.';return}
-  const d=new Date(data.updated),old=Math.floor((Date.now()-d)/DAY),n=data.series.filter(isNew).length;
-  $('status').textContent=`${data.series.length} séries, ${n?plural(n,'nova','novas'):'nenhuma nova'}. Atualizado a ${d.toLocaleDateString('pt-PT',{day:'numeric',month:'long',year:'numeric'})}.`+(old>2?` Já não atualiza há ${old} dias.`:'');
-  draw();
-  try{covers=await load('capas.json');draw()}catch{}
-})();
-}
-</script></body></html>
+<meta name="description" content="Séries que já acabaram, prontas para ver de seguida. Com notas, número de episódios e trailer.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_PT">
+<meta property="og:title" content="Séries concluídas">
+<meta property="og:description" content="Séries que já acabaram, prontas para ver de seguida. Com notas, número de episódios e trailer.">
+<meta property="og:url" content="https://pampilhosa03.github.io/series-concluidas/">
+<meta property="og:image" content="https://pampilhosa03.github.io/series-concluidas/partilha.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Séries concluídas, com uma parede de cartazes de séries">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#a8142e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23a8142e'/%3E%3Cpath d='M12 9.5v13l11-6.500z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head><body>
+<a class="skip" href="#series">Saltar para as séries</a>
+<header>
+  <div class="wall" id="wall" aria-hidden="true"></div>
+  <div class="intro">
+    <h1>Séries concluídas</h1>
+    <p>Já acabaram, por isso podes ver tudo de seguida, sem esperar pela próxima temporada.</p>
+    <div class="actions">
+      <button type="button" id="random" class="main" disabled>Escolhe uma por mim</button>
+      <button type="button" id="share">Partilhar a lista</button>
+    </div>
+  </div>
+</header>
+<main id="series" tabindex="-1">
+  <form id="filters" autocomplete="off" role="search" aria-label="Filtrar séries">
+    <label class="wide">Procurar<input type="search" id="q" placeholder="Nome da série"></label>
+    <label>Género<select id="genre"><option value="">Todos</option></select></label>
+    <label>Tamanho<select id="size"><option value="">Qualquer</option><option value="1-10">Até 10 episódios</option><option value="11-40">11 a 40 episódios</option><option value="41-99999">Mais de 40</option></select></label>
+    <label>Nota mínima<select id="min"><option value="0">Todas</option><option value="6">6 ou mais</option><option value="7">7 ou mais</option><option value="7.5">7,5 ou mais</option><option value="8">8 ou mais</option></select></label>
+    <label>Ordenar<select id="sort"><option value="recent">Mais recentes</option><option value="score">Melhor nota</option><option value="critics">Críticos</option><option value="audience">Público</option><option value="short">Menos episódios</option></select></label>
+    <label class="check" id="freshBox" hidden><input type="checkbox" id="fresh">Só as novas</label>
+  </form>
+  <div class="bar"><h2><span id="count" role="status">A carregar as séries…</span></h2><button type="button" id="clear" class="text" hidden>Limpar filtros</button></div>
+  <ul id="list"></ul>
+  <noscript><p>Esta página precisa de JavaScript para mostrar as séries.</p></noscript>
+</main>
+<footer>
+  <p id="updated"></p>
+  <p>Lista do <a href="https://www.ismyshowcancelled.com/shows/concluded/?sort=3">Is My Show Cancelled</a>. Notas de 0 a 10, resumos e capas do <a href="https://www.tvmaze.com">TVmaze</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt">CC BY-SA</a>). Percentagens do <a href="https://www.rottentomatoes.com">Rotten Tomatoes</a>. Um «?» na nota quer dizer que pode não ser a mesma série.</p>
+</footer>
+<dialog id="sheet" aria-labelledby="sheetTitle"><div id="sheetBody"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="pagina.js"></script>
+</body></html>

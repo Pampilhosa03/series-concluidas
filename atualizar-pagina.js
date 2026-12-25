@@ -1,4 +1,4 @@
-// Atualiza pagina/series.json e pagina/capas.json com as séries concluídas do ismyshowcancelled.com
+// Atualiza pagina/series.json e as imagens em pagina/capas com as séries concluídas do ismyshowcancelled.com
 // e as notas do TVmaze e do Rotten Tomatoes. Uso: node atualizar-pagina.js [--rapido]
 // --rapido: vê só se a lista mudou e trata das séries novas; as notas todas são renovadas uma vez por dia.
 // Se houver séries novas e AVISO_FICHEIRO estiver definido, escreve lá o texto do aviso.
@@ -8,7 +8,7 @@ const path = require('path');
 const SITE = 'https://www.ismyshowcancelled.com';
 const DIR = path.join(__dirname, 'pagina');
 const DATA = path.join(DIR, 'series.json');
-const COVERS = path.join(DIR, 'capas.json');
+const COVERS = path.join(DIR, 'capas');
 const MAX = 100;
 const FAST = process.argv.includes('--rapido');
 const HOUR = 3600e3;
@@ -64,11 +64,11 @@ function cards(html) {
   }).filter(Boolean);
 }
 
-async function enrich(s, covers) {
+async function enrich(s) {
   const hit = pick(await tvmaze('/search/shows?q=' + encodeURIComponent(s.title)), s.title, s.year);
   if (!hit) return;
   const t = hit.show;
-  if (s.tvmaze !== t.id) { delete s.episodes; delete covers[s.path]; }
+  if (s.tvmaze !== t.id) { delete s.episodes; delete s.cover; }
   Object.assign(s, {
     tvmaze: t.id, sure: hit.sure, score: t.rating?.average ?? null,
     imdb: /^tt\d+$/.test(t.externals?.imdb || '') ? t.externals.imdb : null,
@@ -78,10 +78,14 @@ async function enrich(s, covers) {
     const eps = await tvmaze(`/shows/${t.id}/episodes`);
     if (eps.length) { s.episodes = eps.length; s.seasons = new Set(eps.map((e) => e.season)).size; }
   }
-  if (!covers[s.path] && t.image?.medium) {
+  if (!s.cover && t.image?.medium) {
     const img = Buffer.from(await (await get(t.image.medium)).arrayBuffer());
-    const mime = img[0] === 0xff ? 'image/jpeg' : img[0] === 0x89 ? 'image/png' : null;
-    if (mime) covers[s.path] = `data:${mime};base64,${img.toString('base64')}`;
+    const ext = img[0] === 0xff ? 'jpg' : img[0] === 0x89 ? 'png' : null;
+    if (ext) {
+      const file = `${t.id}.${ext}`;
+      fs.writeFileSync(path.join(COVERS, file), img);
+      s.cover = 'capas/' + file;
+    }
   }
 }
 
@@ -145,10 +149,9 @@ function notice(news) {
 }
 
 (async () => {
-  fs.mkdirSync(DIR, { recursive: true });
+  fs.mkdirSync(COVERS, { recursive: true });
   const first = !fs.existsSync(DATA);
   const old = first ? { series: [] } : JSON.parse(fs.readFileSync(DATA, 'utf8'));
-  const covers = fs.existsSync(COVERS) ? JSON.parse(fs.readFileSync(COVERS, 'utf8')) : {};
   const known = new Map(old.series.map((s) => [s.path, s]));
   const now = new Date();
   const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
@@ -178,19 +181,18 @@ function notice(news) {
 
   let failed = 0;
   for (const s of todo) {
-    try { await enrich(s, covers); } catch (e) { failed++; console.warn('Aviso:', s.title, e.message); }
+    try { await enrich(s); } catch (e) { failed++; console.warn('Aviso:', s.title, e.message); }
   }
   if (full && failed > series.length / 2) throw new Error('O TVmaze falhou em mais de metade das séries; nada foi gravado.');
 
   // Se o Rotten Tomatoes falhar, ficam as notas da última vez.
   const rtFailed = await rottenAll(todo);
 
-  const keep = new Set(series.map((s) => s.path));
-  for (const p of Object.keys(covers)) if (!keep.has(p)) delete covers[p];
+  const keep = new Set(series.map((s) => s.cover));
+  for (const f of fs.readdirSync(COVERS)) if (!keep.has('capas/' + f)) fs.unlinkSync(path.join(COVERS, f));
   const lines = series.map((s) => JSON.stringify(s)).join(',\n');
-  fs.writeFileSync(COVERS, JSON.stringify(covers));
   fs.writeFileSync(DATA, `{"updated":"${full ? now.toISOString() : old.updated}","series":[\n${lines}\n]}\n`);
-  console.log(`OK. ${series.length} séries, ${series.filter((s) => s.score != null).length} com nota, ${Object.keys(covers).length} capas, ${failed} falhas.`);
+  console.log(`OK. ${series.length} séries, ${series.filter((s) => s.score != null).length} com nota, ${series.filter((s) => s.cover).length} capas, ${failed} falhas.`);
   console.log(`Rotten Tomatoes: ${series.filter((s) => s.rt).length} encontradas, ${series.filter((s) => s.critics != null).length} com nota dos críticos, ${series.filter((s) => s.audience != null).length} com nota do público, ${rtFailed} falhas.`);
   const news = series.filter((s) => added.includes(s.title) && !known.has(s.path));
   if (news.length && process.env.AVISO_FICHEIRO) fs.writeFileSync(process.env.AVISO_FICHEIRO, notice(news));
