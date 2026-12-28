@@ -54,6 +54,8 @@ const sites = (s) => (s.score != null) + (tomato(s) != null) + (s.meta != null);
 const SORT = { recent: () => 0, premiere: desc('year'), media: (a, b) => (sites(b) > 1) - (sites(a) > 1) || desc('media')(a, b), score: desc('score'), tomato: (a, b) => (tomato(b) ?? -1) - (tomato(a) ?? -1), meta: desc('meta'), short: (a, b) => (a.episodes ?? 1e9) - (b.episodes ?? 1e9) };
 const active = () => $('q').value.trim() || $('genre').value || $('size').value || $('year').value || $('min').value !== '0' || $('fresh').checked;
 
+// Ao pesquisar, primeiro os nomes que começam pelo que se escreveu e depois os que têm uma palavra a começar assim.
+const near = (name, q) => name.startsWith(q) ? 0 : name.includes(' ' + q) ? 1 : 2;
 function draw(keep) {
   if (keep !== true) limit = PAGE;
   const q = plain($('q').value.trim()), genre = $('genre').value, min = +$('min').value;
@@ -62,10 +64,11 @@ function draw(keep) {
   shown = all.filter((s) => (!q || plain(s.title).includes(q)) && (!genre || genres(s).includes(genre))
     && (!to || (s.episodes >= from && s.episodes <= to)) && (!min || s.media >= min) && s.year >= since && s.year <= until
     && (!$('fresh').checked || isNew(s))).sort(SORT[$('sort').value]);
+  if (q) shown.sort((a, b) => near(plain(a.title), q) - near(plain(b.title), q));
   $('list').innerHTML = shown.slice(0, limit).map(card).join('') || '<li class="empty">Nenhuma série com estes filtros. Experimenta baixar a média mínima ou escolher outro género.</li>';
   $('count').textContent = shown.length === all.length ? plural(all.length, 'série', 'séries') : `${shown.length} de ${all.length} séries`;
   $('more').hidden = shown.length <= limit;
-  $('clear').hidden = !active();
+  document.dispatchEvent(new Event('desenhada'));
 }
 
 // ---------- Ficha, com link próprio ----------
@@ -140,7 +143,7 @@ $('more').onclick = () => {
   draw(true);
   document.querySelectorAll('.show')[from]?.focus({ preventScroll: true });
 };
-$('clear').onclick = () => { const sort = $('sort').value; $('filters').reset(); $('sort').value = sort; draw(); $('q').focus(); };
+$('clear').onclick = () => { const sort = $('sort').value; $('filters').reset(); $('sort').value = sort; draw(); document.querySelector('main').focus({ preventScroll: true }); };
 
 // ---------- Última verificação ----------
 // O GitHub diz publicamente quando correu cada atualização; não é preciso chave nenhuma.

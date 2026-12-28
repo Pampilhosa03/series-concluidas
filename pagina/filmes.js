@@ -81,18 +81,21 @@ const card = (f, n) => {
 const byDate = { ready: (a, b) => (since(b) || '').localeCompare(since(a) || '') || desc('votes')(a, b), soon: (a, b) => !a.out - !b.out || (a.at || a.guess?.[1] || '9').localeCompare(b.at || b.guess?.[1] || '9') || desc('votes')(a, b) };
 const cinema = (f) => f.here || f.start;
 const SORT = { date: (a, b) => byDate[tab](a, b), known: desc('votes'), cinema: (a, b) => cinema(b).localeCompare(cinema(a)), media: (a, b) => (sites(b) > 1) - (sites(a) > 1) || desc('media')(a, b), score: desc('score'), tomato: (a, b) => (tomato(b) ?? -1) - (tomato(a) ?? -1), meta: desc('meta') };
-const active = () => $('q').value.trim() || $('genre').value || $('min').value !== '0';
 
+// Ao pesquisar, primeiro os nomes que começam pelo que se escreveu e depois os que têm uma palavra a começar assim.
+const near = (name, q) => name.startsWith(q) ? 0 : name.includes(' ' + q) ? 1 : 2;
+const rank = (f, q) => Math.min(near(plain(f.title), q), near(plain(f.en), q));
 function draw(keep) {
   if (keep !== true) limit = PAGE;
   const q = plain($('q').value.trim()), genre = $('genre').value, min = +$('min').value;
   // Quem procura um filme quer saber se já saiu, seja qual for a aba.
   const from = q ? all() : lists[tab];
   shown = from.filter((f) => (!q || plain(f.title + ' ' + f.en).includes(q)) && (!genre || f.genres.includes(genre)) && (!min || f.media >= min)).sort(SORT[$('sort').value]);
+  if (q) shown.sort((a, b) => rank(a, q) - rank(b, q));
   $('list').innerHTML = shown.slice(0, limit).map(card).join('') || `<li class="empty">${q ? 'Não encontrei esse filme. Aqui só estão os que passaram pelo cinema nos últimos meses.' : 'Nenhum filme com estes filtros. Experimenta baixar a média mínima ou escolher outro género.'}</li>`;
   $('count').textContent = shown.length === from.length ? plural(from.length, 'filme', 'filmes') : `${shown.length} de ${from.length} filmes`;
   $('more').hidden = shown.length <= limit;
-  $('clear').hidden = !active();
+  document.dispatchEvent(new Event('desenhada'));
 }
 
 // ---------- Ficha, com link próprio ----------
@@ -167,7 +170,7 @@ $('more').onclick = () => {
   draw(true);
   document.querySelectorAll('.show')[from]?.focus({ preventScroll: true });
 };
-$('clear').onclick = () => { const sort = $('sort').value; $('filters').reset(); $('sort').value = sort; draw(); $('q').focus(); };
+$('clear').onclick = () => { const sort = $('sort').value; $('filters').reset(); $('sort').value = sort; draw(); document.querySelector('main').focus({ preventScroll: true }); };
 
 // ---------- Última verificação ----------
 // O GitHub diz publicamente quando correu cada atualização; não é preciso chave nenhuma.

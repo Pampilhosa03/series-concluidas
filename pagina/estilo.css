@@ -151,3 +151,38 @@ nav a[aria-current] { background: #fff; color: var(--band); }
 #note { margin: 0 0 18px; max-width: 68ch; }
 .rest .out { padding: 12px 16px; border-left: 4px solid var(--band); background: var(--card); border-radius: 0 8px 8px 0; }
 .out strong { font: 700 26px/1.15 var(--title); }
+
+/* Filtros ativos: cada um tira-se sozinho */
+#chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 18px; }
+#chips button { min-height: 44px; padding: 8px 14px; gap: 8px; border-radius: 22px; border: 1px solid var(--edge); background: var(--card); font-size: 16px; max-width: 100%; }
+#chips span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chips svg, #wipe svg { flex: none; }
+
+/* Pesquisa */
+.search { display: grid; gap: 5px; align-content: end; }
+.field { position: relative; }
+.field input { padding-right: 50px; }
+#q::-webkit-search-cancel-button { display: none; }
+#wipe { position: absolute; right: 0; top: 0; width: 48px; min-height: 48px; padding: 0; border: 0; color: var(--soft); }
+#endSearch { display: none; }
+@media (max-width: 699px) {
+  .searching :is(header, footer, .tabs, #note, #soonNote, #checked, form > label) { display: none; }
+  .searching main { padding-top: 0; min-height: 100dvh; }
+  .searching form { position: sticky; top: 0; z-index: 3; display: block; margin: 0 calc(-1 * var(--side)); padding: calc(10px + env(safe-area-inset-top)) var(--side) 10px; background: var(--bg); border-bottom: 1px solid var(--edge); }
+  .searching .search { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; }
+  .searching .search label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .searching #endSearch { display: inline-flex; }
+  .searching .bar { margin: 6px 0; min-height: 40px; }
+  .searching .bar h2 { font-size: 21px; }
+  .searching #chips { margin: 0 0 12px; }
+  .searching #chips .text-chip { display: none; } /* já tem a cruz da caixa */
+  .searching #chips:not(:has(li:not(.text-chip))) { display: none; }
+  .searching #list { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .searching .show { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 14px; align-content: start; }
+  .searching .show .cover { grid-row: 1 / 9; align-self: start; border-radius: 6px; font-size: 13px; }
+  .searching .show :is(.new, .avg) { display: none; }
+  .searching .show > :not(.cover) { grid-column: 2; }
+  .searching .show h3 { margin: 0 0 2px; font-size: 21px; }
+}
+/* Com poucos resultados, a página continua alta o suficiente para a pesquisa subir ao topo */
+@media (min-width: 700px) { main { min-height: calc(100dvh + 160px); } }

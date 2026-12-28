@@ -39,7 +39,9 @@
   </div>
   <p id="soonNote" hidden>Estas estão na última temporada, ou têm-na já anunciada. Podes começar agora e apanhar o final quando sair.</p>
   <form id="filters" autocomplete="off" role="search" aria-label="Filtrar séries">
-    <label class="wide">Procurar<input type="search" id="q" placeholder="Nome da série"></label>
+    <div class="wide search"><label for="q">Procurar</label>
+      <div class="field"><input type="search" id="q" placeholder="Nome da série" enterkeyhint="search"><button type="button" id="wipe" aria-label="Apagar a pesquisa" hidden><svg viewBox="0 0 22 22" width="18" height="18" aria-hidden="true"><path d="M4 4l14 14M18 4L4 18" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/></svg></button></div>
+      <button type="button" id="endSearch" class="text">Fechar</button></div>
     <label>Género<select id="genre"><option value="">Todos</option></select></label>
     <label>Tamanho<select id="size"><option value="">Qualquer</option><option value="1-10">Até 10 episódios</option><option value="11-40">11 a 40 episódios</option><option value="41-99999">Mais de 40</option></select></label>
     <label>Ano de estreia<select id="year"><option value="">Qualquer</option></select></label>
@@ -59,5 +61,6 @@
 </footer>
 <dialog id="sheet" aria-labelledby="sheetTitle"><div id="sheetBody"></div></dialog>
 <div id="toast" role="status"></div>
+<script src="procura.js"></script>
 <script src="pagina.js"></script>
 </body></html>
