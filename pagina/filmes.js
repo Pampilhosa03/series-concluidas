@@ -105,6 +105,18 @@ window.sugestoes = () => {
   return [...shown].sort((a, b) => rank(a, q) - rank(b, q) || desc('votes')(a, b));
 };
 
+// ---------- Onde ver ----------
+const country = new Intl.DisplayNames('pt-PT', { type: 'region' });
+function places(f) {
+  if (!ready(f)) return '';
+  const w = f.where, home = w?.land === 'PT';
+  const link = `https://www.themoviedb.org/movie/${+f.tmdb}/watch?locale=${encodeURIComponent(w?.land || 'PT')}`;
+  const rows = w ? [['Com subscrição', w.play], ['Grátis', w.free], ['Alugar ou comprar', w.shop]].filter(([, l]) => l.length) : [];
+  return `<section class="where"><h3>Onde ver</h3>
+${!w ? '<p>Ainda não sabemos em que lojas ou plataformas está.</p>' : home ? '<p>Em Portugal:</p>' : `<p>Ainda não aparece em Portugal. Já está lá fora, por exemplo: ${esc(country.of(w.land))}.</p>`}
+${rows.length ? `<dl>${rows.map(([k, l]) => `<div><dt>${k}</dt><dd>${l.map(esc).join(', ')}</dd></div>`).join('')}</dl><a class="button" href="${link}">Ver lojas e preços</a><p class="note">Informação do JustWatch.</p>` : ''}</section>`;
+}
+
 // ---------- Ficha, com link próprio ----------
 const sheet = $('sheet');
 function fill(f) {
@@ -116,6 +128,7 @@ function fill(f) {
 <div class="head"><h2 id="sheetTitle" tabindex="-1">${esc(f.title)}</h2>
 <p>${f.en !== f.title ? esc(f.en) + '<br>' : ''}${esc(f.genres.join(', '))}${time ? '<br>' + time : ''}<br>No cinema ${cinema(f) > now() ? 'a partir de' : 'desde'} ${day(cinema(f))}</p></div>
 <div class="rest"><p class="out"><strong>${when(f)}</strong>${[guess(f), portugal(f)].filter(Boolean).map((x) => '<br>' + x).join('')}</p>
+${places(f)}
 ${f.media != null ? `<p class="total"><b>${+f.media}</b> Média de 0 a 100${sites(f) > 1 ? `, com ${sites(f)} sites` : ', só com um site'}</p>` : ''}${marks.length ? `<dl class="scores">${marks.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '<p>Ainda sem nota.</p>'}
 ${!texts ? '<p>A carregar o resumo…</p>' : t?.pt ? `<p>${esc(t.pt)}</p>${t.auto ? '<p class="note">Tradução automática.</p>' : ''}` : t?.en ? `<p lang="en">${esc(t.en)}</p>` : ''}
 <div class="links"><a class="button main" href="${trailer}">Ver trailer</a>

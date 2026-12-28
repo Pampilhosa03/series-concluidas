@@ -194,3 +194,14 @@ nav a[aria-current] { background: #fff; color: var(--band); }
   .searching #hits { grid-column: 1 / -1; margin-top: 8px; border-top: 1px solid var(--edge); }
   .searching #hits > :is(h2, ul, p, button) { padding-left: var(--side); padding-right: var(--side); }
 }
+
+/* Onde ver, na ficha dos filmes */
+.where { margin: 0 0 20px; }
+.where h3 { margin: 0 0 4px; font: 700 24px/1.15 var(--title); }
+.where > p { margin-bottom: 8px; }
+.where dl { margin: 0 0 14px; }
+.where dl div { margin-bottom: 8px; }
+.where dt { font-size: 14px; color: var(--soft); }
+.where dd { margin: 0; font-weight: 600; }
+.where .button { border: 1px solid var(--edge); color: var(--ink); }
+.where > .note { margin: 8px 0 0; }

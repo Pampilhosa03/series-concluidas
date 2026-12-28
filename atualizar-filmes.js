@@ -59,11 +59,29 @@ const opening = (r) => midnight(r.day, /netflix|disney|hbo|^max$|paramount|peaco
 const lisbon = (t) => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Lisbon' });
 
 // O TMDB guarda cada resposta até 8 horas, e um filme podia sair sem darmos por isso. Um pedido diferente traz dados
-// frescos (não usamos as imagens, e o TMDB ignora parâmetros inventados): a cada atualização nos que estão a sair (são poucos), de hora a hora nos outros que ainda não saíram.
+// frescos (não usamos as imagens, e o TMDB ignora parâmetros inventados): a cada atualização nos que estão a sair (são poucos), de hora a hora nos outros.
 function fresh(f) {
-  if (!f || f.sure) return {};
-  const near = f.at && Math.abs(Date.parse(f.at) - Date.now()) < 7 * DAY;
+  if (!f) return {};
+  const near = !f.sure && f.at && Math.abs(Date.parse(f.at) - Date.now()) < 7 * DAY;
   return { include_image_language: 'x' + (near ? Date.now() : Math.floor(Date.now() / 36e5)) };
+}
+
+// Onde se vê: em Portugal ou, se cá ainda não houver, num só país lá fora. Um país que só vende pode estar em pré-venda.
+const ABROAD = ['US', 'GB', 'IE', 'ES', 'FR', 'DE', 'IT', 'BR', 'CA', 'AU'];
+const same = (n) => n.toLowerCase().replace(/\+/g, 'plus').replace(/\s/g, ''); // "MGM+" e "MGM Plus"
+function where(lands) {
+  const names = (...lists) => [...new Set(lists.flat().filter((p) => p && p.provider_name !== 'CosmoGo').sort((a, b) => a.display_priority - b.display_priority || a.provider_id - b.provider_id)
+    .map((p) => p.provider_name.replace(/ (Standard |Basic )?with Ads$| (Amazon|Apple TV|Roku Premium) Channel *$/i, '').trim()))]
+    .filter((n, i, all) => all.findIndex((x) => same(x) === same(n)) === i).slice(0, 8);
+  const place = (land) => {
+    const v = lands[land] || {};
+    return { land, play: names(v.flatrate), free: names(v.free, v.ads), shop: names(v.rent, v.buy), sale: !v.flatrate && !v.free && !v.ads && !v.rent };
+  };
+  const some = ['PT', ...ABROAD, ...Object.keys(lands).filter((l) => l !== 'PT' && !ABROAD.includes(l)).sort()].map(place).filter((p) => p.play.length + p.free.length + p.shop.length);
+  const best = some.find((p) => p.land === 'PT') || some.find((p) => !p.sale) || some[0];
+  if (!best) return null;
+  const { sale, ...rest } = best;
+  return rest;
 }
 
 const latin = (t) => /^[\p{Script=Latin}\p{N}\p{P}\p{S}\p{Z}\p{M}]+$/u.test(t);
@@ -107,6 +125,7 @@ function build(d, old = {}) {
   f.next = later ? new Date(later.at).toISOString() : null;
   const seen = f.seen && lisbon(Date.parse(f.seen));
   f.since = !f.ready ? null : seen && !(out && out >= seen) ? seen : out && out <= today ? out : seen || old.since || null;
+  f.where = f.ready ? where(d['watch/providers'].results) : null;
   f.big = Boolean(old.big || d.popularity >= 20); // os pequenos demoram tempos muito diferentes
   return f;
 }
