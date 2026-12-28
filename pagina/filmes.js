@@ -98,10 +98,11 @@ function draw(keep) {
   document.dispatchEvent(new Event('desenhada'));
 }
 
+// Os mesmos cartões da lista, para a caixa de pesquisa.
+window.cartao = card;
 window.sugestoes = () => {
   const q = plain($('q').value.trim());
-  return [...shown].sort((a, b) => rank(a, q) - rank(b, q) || desc('votes')(a, b))
-    .map((f) => ({ href: '#' + id(f), cover: () => picture(f, false, 92), title: esc(f.title), note: esc(when(f)) }));
+  return [...shown].sort((a, b) => rank(a, q) - rank(b, q) || desc('votes')(a, b));
 };
 
 // ---------- Ficha, com link próprio ----------
@@ -174,7 +175,7 @@ $('more').onclick = () => {
   const from = limit;
   limit += PAGE;
   draw(true);
-  document.querySelectorAll('.show')[from]?.focus({ preventScroll: true });
+  document.querySelectorAll('#list .show')[from]?.focus({ preventScroll: true });
 };
 $('clear').onclick = () => { const sort = $('sort').value; $('filters').reset(); $('sort').value = sort; draw(); document.querySelector('main').focus({ preventScroll: true }); };
 

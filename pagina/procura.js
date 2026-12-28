@@ -47,7 +47,7 @@ document.addEventListener('desenhada', () => {
   $('wipe').hidden = !q.value;
 });
 
-// ---------- Resultados em pequenino, logo por baixo da caixa ----------
+// ---------- Resultados logo por baixo da caixa ----------
 const hits = $('hits'), box = q.closest('.search'), view = window.visualViewport;
 const MAX = 20;
 let typing = false;
@@ -58,7 +58,7 @@ function drawHits() {
   $('hitCount').textContent = '';
   if (!on) return;
   const list = window.sugestoes(), filtered = active().some(([f]) => f !== q);
-  hits.innerHTML = list.slice(0, MAX).map((h) => `<a href="${h.href}"><span class="cover">${h.cover()}</span><span><b>${h.title}</b><small>${h.note}</small></span></a>`).join('')
+  hits.innerHTML = (list.length ? `<h2>${$('count').textContent}</h2><ul>${list.slice(0, MAX).map(window.cartao).join('')}</ul>` : '')
     + (list.length ? `<button type="button" class="text" data-all>${list.length === 1 ? 'Ver na lista' : `Ver os ${list.length} na lista`}</button>` : `<p>Não encontrei nada com esse nome${filtered ? ' e com estes filtros' : ''}.</p>`)
     + (filtered ? '<button type="button" class="text" data-free>Procurar sem os outros filtros</button>' : '');
   hits.scrollTop = 0;

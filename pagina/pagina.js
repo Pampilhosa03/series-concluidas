@@ -73,10 +73,11 @@ function draw(keep) {
   document.dispatchEvent(new Event('desenhada'));
 }
 
+// Os mesmos cartões da lista, para a caixa de pesquisa.
+window.cartao = card;
 window.sugestoes = () => {
   const q = plain($('q').value.trim());
-  return [...shown].sort((a, b) => near(plain(a.title), q) - near(plain(b.title), q) || desc('votes')(a, b))
-    .map((s) => ({ href: '#' + id(s), cover: () => picture(s), title: esc(s.title), note: esc(finale(s) || [years(s), s.media != null && 'média ' + s.media].filter(Boolean).join(', ')) }));
+  return [...shown].sort((a, b) => near(plain(a.title), q) - near(plain(b.title), q) || desc('votes')(a, b));
 };
 
 // ---------- Ficha, com link próprio ----------
@@ -149,7 +150,7 @@ $('more').onclick = () => {
   const from = limit;
   limit += PAGE;
   draw(true);
-  document.querySelectorAll('.show')[from]?.focus({ preventScroll: true });
+  document.querySelectorAll('#list .show')[from]?.focus({ preventScroll: true });
 };
 $('clear').onclick = () => { const sort = $('sort').value; $('filters').reset(); $('sort').value = sort; draw(); document.querySelector('main').focus({ preventScroll: true }); };
 
