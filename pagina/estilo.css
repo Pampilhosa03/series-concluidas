@@ -199,13 +199,14 @@ nav a[aria-current] { background: #fff; color: var(--band); }
 .where { margin: 0 0 20px; }
 .where h3 { margin: 0 0 4px; font: 700 24px/1.15 var(--title); }
 .where > p { margin-bottom: 8px; }
+.where .none { color: var(--ink); font-size: 17px; }
 .where dl { margin: 0 0 14px; }
 .where dl div { margin-bottom: 8px; }
 .where dt { font-size: 14px; color: var(--soft); }
 .where dd { margin: 0; font-weight: 600; }
 .where .button { border: 1px solid var(--edge); color: var(--ink); }
 .where > .note { margin: 14px 0 0; }
-.where h4 { margin: 0 0 6px; font-size: 16px; font-weight: 500; }
-.where label { display: block; margin: 18px 0 6px; font-weight: 500; }
+.where label { display: block; margin: 10px 0 6px; font-weight: 500; }
 .where select { max-width: 340px; }
-.where .abroad { margin-top: 12px; }
+.where .there:empty { display: none; }
+.where .there { margin-top: 12px; }
