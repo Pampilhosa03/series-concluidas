@@ -90,12 +90,15 @@ function build(d, old = {}) {
   f.trailer = (clips.find((v) => v.iso_639_1 === 'pt' && v.iso_3166_1 === 'PT') || clips.find((v) => v.official && v.iso_639_1 === 'en') || clips.find((v) => v.iso_639_1 === 'en') || clips[0])?.key ?? old.trailer ?? null;
   // Já se vê nalgum sítio, mas sem data conhecida: conta o dia em que deu por isso.
   // A data, sozinha, não chega: só saiu quando alguém o tem. Ao fim de uma semana sem confirmação, vale a data.
-  f.sure = Boolean(offered);
+  // Depois de confirmado fica confirmado, e guarda-se quando: pode ter saído mais tarde do que o previsto.
+  f.sure = Boolean(old.sure || offered);
+  f.seen = old.seen ?? (f.sure && old.sure === false ? new Date().toISOString() : null);
   f.ready = f.sure || Boolean(at && Date.now() - at > 7 * DAY);
   // Se a primeira hora passou sem ninguém o ter, a seguinte (noutro país) é a próxima oportunidade.
   const later = !f.ready && at <= Date.now() && digital.find((r) => r.at > Date.now());
   f.next = later ? new Date(later.at).toISOString() : null;
-  f.since = !f.ready ? null : out && out <= today ? out : old.since ?? (known && !old.ready ? today : null);
+  const seen = f.seen && lisbon(Date.parse(f.seen));
+  f.since = !f.ready ? null : seen && !(out && out >= seen) ? seen : out && out <= today ? out : seen || old.since || null;
   f.big = Boolean(old.big || d.popularity >= 20); // os pequenos demoram tempos muito diferentes
   return f;
 }

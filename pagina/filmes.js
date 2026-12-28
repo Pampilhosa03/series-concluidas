@@ -52,6 +52,7 @@ function when(f) {
   return `Sai ${moment(f.at)}, ` + (left <= 24 ? (left === 1 ? 'falta menos de 1 hora' : `faltam ${left} horas`) : n === 1 ? 'falta 1 dia' : `faltam ${n} dias`);
 }
 function guess(f) {
+  if (ready(f) && f.seen) return 'Confirmado ' + moment(f.seen);
   if (late(f)) return f.next && Date.parse(f.next) > Date.now() ? 'Próxima hora provável: ' + moment(f.next) : '';
   if (ready(f) || f.out || !f.guess || until(f.guess[1]) <= 0) return '';
   const [from, to] = f.guess.map(about);
@@ -73,7 +74,7 @@ const card = (f, n) => {
   const marks = [f.score != null && `<span>${ICON.imdb}<i class="sr">IMDb</i> ${score(f)}</span>`, tomato(f) != null && `<span>${ICON.rt}<i class="sr">Rotten Tomatoes</i> ${+tomato(f)}%</span>`, f.meta != null && `<span>${ICON.mc}<i class="sr">Metascore</i>${metaBox(f.meta)}</span>`].filter(Boolean);
   return `<li><a class="show" href="#${id(f)}"><span class="cover">${picture(f, n > 5)}${isNew(f) ? '<span class="new">Novo</span>' : ''}${f.media != null ? `<span class="avg"><i>Média</i> ${+f.media}</span>` : ''}</span>
 <h3>${esc(f.title)}</h3>
-<p class="finale">${when(f)}</p>${guess(f) ? `<p>${guess(f)}</p>` : ''}<p class="marks">${marks.join(' ') || '<span class="none">Ainda sem nota</span>'}</p>
+<p class="finale">${when(f)}</p>${guess(f) && !(ready(f) && !isNew(f)) ? `<p>${guess(f)}</p>` : ''}<p class="marks">${marks.join(' ') || '<span class="none">Ainda sem nota</span>'}</p>
 <p>${esc(f.genres.slice(0, 2).join(', '))}</p></a></li>`;
 };
 
