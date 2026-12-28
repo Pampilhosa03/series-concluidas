@@ -204,4 +204,8 @@ nav a[aria-current] { background: #fff; color: var(--band); }
 .where dt { font-size: 14px; color: var(--soft); }
 .where dd { margin: 0; font-weight: 600; }
 .where .button { border: 1px solid var(--edge); color: var(--ink); }
-.where > .note { margin: 8px 0 0; }
+.where > .note { margin: 14px 0 0; }
+.where h4 { margin: 0 0 6px; font-size: 16px; font-weight: 500; }
+.where label { display: block; margin: 18px 0 6px; font-weight: 500; }
+.where select { max-width: 340px; }
+.where .abroad { margin-top: 12px; }

@@ -6,27 +6,18 @@
 const fs = require('fs');
 const path = require('path');
 const { each, imdbScores, scores, average } = require('./atualizar-pagina.js');
+const { tmdb, openBook } = require('./tmdb.js');
 const DATA = path.join(__dirname, 'pagina', 'filmes.json');
 const TEXTS = path.join(__dirname, 'pagina', 'filmes-resumos.json');
+const PLACES = path.join(__dirname, 'pagina', 'filmes-onde.json');
 const DAY = 864e5;
 const WINDOW = 240; // dias que um filme fica na lista depois de estrear
-const TOKEN = (process.env.TMDB_TOKEN || '').trim();
 
 const iso = (d) => d.toLocaleDateString('sv'); // data local, AAAA-MM-DD
 const today = iso(new Date());
 const shift = (d, n) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 10);
 const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 const read = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : d);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function tmdb(p, query = {}) {
-  for (let i = 0; ; i++) {
-    const r = await fetch(`https://api.themoviedb.org/3${p}?${new URLSearchParams({ language: 'pt-PT', ...query })}`, { headers: { Authorization: 'Bearer ' + TOKEN }, signal: AbortSignal.timeout(20000) });
-    if (r.ok) return r.json();
-    if (![429, 500, 502, 503, 504].includes(r.status) || i >= 3) throw new Error(`${r.status} TMDB ${p}`);
-    await sleep(2000 * (i + 1));
-  }
-}
 
 // Em exibição em Portugal e nos Estados Unidos, mais os mais populares que estrearam nos últimos meses.
 async function candidates() {
@@ -64,24 +55,6 @@ function fresh(f) {
   if (!f) return {};
   const near = !f.sure && f.at && Math.abs(Date.parse(f.at) - Date.now()) < 7 * DAY;
   return { include_image_language: 'x' + (near ? Date.now() : Math.floor(Date.now() / 36e5)) };
-}
-
-// Onde se vê: em Portugal ou, se cá ainda não houver, num só país lá fora. Um país que só vende pode estar em pré-venda.
-const ABROAD = ['US', 'GB', 'IE', 'ES', 'FR', 'DE', 'IT', 'BR', 'CA', 'AU'];
-const same = (n) => n.toLowerCase().replace(/\+/g, 'plus').replace(/\s/g, ''); // "MGM+" e "MGM Plus"
-function where(lands) {
-  const names = (...lists) => [...new Set(lists.flat().filter((p) => p && p.provider_name !== 'CosmoGo').sort((a, b) => a.display_priority - b.display_priority || a.provider_id - b.provider_id)
-    .map((p) => p.provider_name.replace(/ (Standard |Basic )?with Ads$| (Amazon|Apple TV|Roku Premium) Channel *$/i, '').trim()))]
-    .filter((n, i, all) => all.findIndex((x) => same(x) === same(n)) === i).slice(0, 8);
-  const place = (land) => {
-    const v = lands[land] || {};
-    return { land, play: names(v.flatrate), free: names(v.free, v.ads), shop: names(v.rent, v.buy), sale: !v.flatrate && !v.free && !v.ads && !v.rent };
-  };
-  const some = ['PT', ...ABROAD, ...Object.keys(lands).filter((l) => l !== 'PT' && !ABROAD.includes(l)).sort()].map(place).filter((p) => p.play.length + p.free.length + p.shop.length);
-  const best = some.find((p) => p.land === 'PT') || some.find((p) => !p.sale) || some[0];
-  if (!best) return null;
-  const { sale, ...rest } = best;
-  return rest;
 }
 
 const latin = (t) => /^[\p{Script=Latin}\p{N}\p{P}\p{S}\p{Z}\p{M}]+$/u.test(t);
@@ -125,7 +98,7 @@ function build(d, old = {}) {
   f.next = later ? new Date(later.at).toISOString() : null;
   const seen = f.seen && lisbon(Date.parse(f.seen));
   f.since = !f.ready ? null : seen && !(out && out >= seen) ? seen : out && out <= today ? out : seen || old.since || null;
-  f.where = f.ready ? where(d['watch/providers'].results) : null;
+  delete f.where; // passou para filmes-onde.json
   f.big = Boolean(old.big || d.popularity >= 20); // os pequenos demoram tempos muito diferentes
   return f;
 }
@@ -152,7 +125,6 @@ function notice(news) {
 }
 
 (async () => {
-  if (!TOKEN) throw new Error('falta a chave TMDB_TOKEN');
   const old = read(DATA, null);
   const texts = read(TEXTS, {});
   const known = new Map((old?.films || []).map((f) => [f.tmdb, f]));
@@ -161,13 +133,20 @@ function notice(news) {
   for (const id of known.keys()) ids.add(id);
 
   const films = [];
+  const shops = openBook(PLACES); // onde se vê cada filme, por país
+  const places = {};
   const failed = await each(ids, 8, 0, async (id) => {
     let d;
     try { d = await tmdb('/movie/' + id, { append_to_response: 'release_dates,external_ids,watch/providers,translations,videos', include_video_language: 'pt,en,null', ...fresh(known.get(id)) }); }
-    catch (e) { if (known.has(id)) films.push(known.get(id)); throw e; }
+    catch (e) {
+      if (known.has(id)) films.push(known.get(id));
+      if (shops.old.titles[id]) places[id] = shops.old.titles[id];
+      throw e;
+    }
     const f = build(d, known.get(id));
     if (!f) return;
     films.push(f);
+    if (f.ready) places[id] = shops.pack(id, d['watch/providers'].results);
     const english = d.translations.translations.find((t) => t.iso_639_1 === 'en')?.data.overview || (d.original_language === 'en' ? d.overview : '');
     if (d.overview.trim()) texts[id] = { pt: d.overview.trim() };
     else if (!texts[id]?.auto && english) texts[id] = { en: english.slice(0, 600) };
@@ -199,6 +178,7 @@ function notice(news) {
   const book = `{\n${films.filter((f) => texts[f.tmdb]).map((f) => `"${f.tmdb}":${JSON.stringify(texts[f.tmdb])}`).join(',\n')}\n}\n`;
   if (!fs.existsSync(TEXTS) || fs.readFileSync(TEXTS, 'utf8') !== book) fs.writeFileSync(TEXTS, book);
   if (body !== (old?.films || []).map((f) => JSON.stringify(f)).join(',\n')) fs.writeFileSync(DATA, `{"updated":"${new Date().toISOString()}","films":[\n${body}\n]}\n`);
+  shops.save(places, null);
   const n = (test) => films.filter(test).length;
   console.log(`OK. ${films.length} filmes: ${n((f) => f.ready)} disponíveis, ${n((f) => !f.ready && f.out)} com data (${n((f) => !f.ready && f.at && Date.parse(f.at) <= Date.now())} por confirmar), ${n((f) => f.guess)} com estimativa, ${n((f) => !f.ready && !f.out && !f.guess)} sem data; IMDb ${n((f) => f.score != null)}, média ${n((f) => f.media != null)}; ${failed} falhas. Avisos: ${tell ? news.length : 0}.`);
 })().catch((e) => {

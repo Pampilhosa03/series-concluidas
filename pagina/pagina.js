@@ -90,12 +90,14 @@ function fill(s) {
   $('sheetBody').innerHTML = `<article class="sheet"><div class="cover">${picture(s)}</div>
 <div class="head"><h2 id="sheetTitle" tabindex="-1">${esc(s.title)}</h2>
 <p>${esc([years(s), s.network].filter(Boolean).join(', '))}<br>${esc(genres(s).map(pt).join(', '))}${size(s) ? '<br>' + size(s) : ''}${finale(s) ? '<br><strong>' + finale(s) + '</strong>' : ''}${lastDay(s) ? '<br>Último episódio: ' + new Date(s.ended + 'T00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}</p></div>
-<div class="rest">${s.media != null ? `<p class="total"><b>${+s.media}</b> Média de 0 a 100${sites(s) > 1 ? `, com ${sites(s)} sites` : ', só com um site'}</p>` : ''}${marks.length ? `<dl class="scores">${marks.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '<p>Ainda sem nota.</p>'}
+<div class="rest"><section class="where"><h3>Onde ver</h3><p>A carregar…</p></section>
+${s.media != null ? `<p class="total"><b>${+s.media}</b> Média de 0 a 100${sites(s) > 1 ? `, com ${sites(s)} sites` : ', só com um site'}</p>` : ''}${marks.length ? `<dl class="scores">${marks.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '<p>Ainda sem nota.</p>'}
 ${!texts ? '<p>A carregar o resumo…</p>' : t?.pt ? `<p>${esc(t.pt)}</p>${t.auto ? '<p class="note">Tradução automática.</p>' : ''}` : t?.en ? `<p lang="en">${esc(t.en)}</p>` : ''}
 <div class="links"><a class="button main" href="https://www.youtube.com/results?search_query=${q(`${s.title} ${s.year} official trailer`)}">Ver trailer</a>
 <button type="button" id="shareShow">Partilhar</button><a class="button" href="${info[1]}">${info[0]}</a>${/^tv\/[\w-]+$/.test(s.rt || '') ? `<a class="button" href="https://www.rottentomatoes.com/${s.rt}">Rotten Tomatoes</a>` : ''}${/^tv\/[\w-]+$/.test(s.mc || '') ? `<a class="button" href="https://www.metacritic.com/${s.mc}/">Metacritic</a>` : ''}${s.tmdb ? `<a class="button" href="https://seriesgraph.com/show/${+s.tmdb}">Notas por episódio</a>` : ''}</div></div>
 <button type="button" class="close" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 4l14 14M18 4L4 18" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/></svg></button></article>`;
   sheet.querySelector('.close').onclick = () => sheet.close();
+  onde(sheet.querySelector('.where'), 'onde.json', s.path, 'tv');
   $('shareShow').onclick = () => share(s.title, lists.soon.includes(s) ? `${s.title} está quase a acabar.` : `${s.title} já acabou, dá para ver tudo de seguida.`, '#' + id(s));
 }
 function route() {

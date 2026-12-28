@@ -63,6 +63,12 @@ jobs:
       - name: Filmes verificados
         if: steps.filmes.outcome == 'success'
         run: date
+      - name: Ver onde passam as séries
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+        run: node atualizar-onde.js
       - name: Traduzir os resumos novos
         continue-on-error: true
         timeout-minutes: 4
@@ -116,7 +122,7 @@ jobs:
           avisar "$RUNNER_TEMP/aviso-filmes.txt" "${pagina}filmes.html" clapper
       # Para os telemóveis não misturarem ficheiros antigos com novos
       - name: Marcar a versão
-        run: sed -i -E "s/(estilo\.css|pagina\.js|filmes\.js|procura\.js)\"/\1?v=${GITHUB_RUN_ID}\"/" pagina/index.html pagina/filmes.html
+        run: sed -i -E "s/(estilo\.css|pagina\.js|filmes\.js|procura\.js|onde\.js)\"/\1?v=${GITHUB_RUN_ID}\"/" pagina/index.html pagina/filmes.html
       - uses: actions/upload-pages-artifact@v5
         if: steps.guardar.outputs.mudou == 'sim' || !(github.event_name == 'schedule' || inputs.relogio)
         with:
