@@ -47,36 +47,102 @@ document.addEventListener('desenhada', () => {
   $('wipe').hidden = !q.value;
 });
 
-// ---------- Pesquisar no telemóvel: a caixa fica em cima e os resultados logo por baixo ----------
-let from = null;
+// ---------- Resultados em pequenino, logo por baixo da caixa ----------
+const hits = $('hits'), box = q.closest('.search'), view = window.visualViewport;
+const MAX = 20;
+let typing = false;
 const searching = () => root.classList.contains('searching');
+function drawHits() {
+  const text = q.value.trim(), on = (typing || searching()) && text && window.sugestoes;
+  hits.hidden = !on;
+  $('hitCount').textContent = '';
+  if (!on) return;
+  const list = window.sugestoes(), filtered = active().some(([f]) => f !== q);
+  hits.innerHTML = list.slice(0, MAX).map((h) => `<a href="${h.href}"><span class="cover">${h.cover()}</span><span><b>${h.title}</b><small>${h.note}</small></span></a>`).join('')
+    + (list.length ? `<button type="button" class="text" data-all>${list.length === 1 ? 'Ver na lista' : `Ver os ${list.length} na lista`}</button>` : `<p>Não encontrei nada com esse nome${filtered ? ' e com estes filtros' : ''}.</p>`)
+    + (filtered ? '<button type="button" class="text" data-free>Procurar sem os outros filtros</button>' : '');
+  hits.scrollTop = 0;
+  $('hitCount').textContent = list.length === 1 ? '1 resultado' : list.length + ' resultados';
+  fit();
+}
+// A lista acaba onde começa o teclado, para nada ficar escondido atrás dele.
+function fit() {
+  if (hits.hidden) return;
+  const h = view ? view.height : innerHeight, top = hits.getBoundingClientRect().top - (view ? view.offsetTop : 0);
+  hits.style.maxHeight = searching() ? Math.max(120, h - top) + 'px' : '';
+}
+view?.addEventListener('resize', fit);
+view?.addEventListener('scroll', fit);
+document.addEventListener('desenhada', drawHits);
+hits.addEventListener('click', (e) => {
+  if (e.target.closest('a')) { q.blur(); if (!searching()) hide(); }
+  else if (e.target.closest('[data-all]')) toList();
+  else if (e.target.closest('[data-free]')) { active().forEach(([f]) => { if (f !== q) f.type === 'checkbox' ? f.checked = false : f.selectedIndex = 0; }); changed(); q.focus(); }
+});
+// Ao percorrer os resultados, o teclado sai da frente.
+hits.addEventListener('touchmove', () => q.blur(), { passive: true });
+function hide() { typing = false; drawHits(); }
+for (const type of ['pointerdown', 'focusin']) document.addEventListener(type, (e) => { if (typing && !searching() && !box.contains(e.target)) hide(); });
+box.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !hits.hidden) { e.preventDefault(); if (searching()) leave(form); else { q.focus(); hide(); } }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || hits.hidden) return;
+  const stops = [q, ...hits.querySelectorAll('a, button')], next = stops.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+  if (stops[next]) { e.preventDefault(); stops[next].focus(); }
+});
+
+// ---------- No telemóvel, a caixa vai para o topo e fica só a pesquisa ----------
+let from = null, goal = null;
 function open() {
-  if (searching() || !small.matches) return;
-  from = location.hash;
-  root.classList.add('searching');
-  // Assim o botão "voltar" do telemóvel fecha a pesquisa em vez de sair da página.
-  history.pushState({ search: true }, '');
-  scrollTo({ top: 0, behavior: 'instant' });
+  typing = true;
+  if (!searching() && small.matches) {
+    from = location.hash;
+    root.classList.add('searching');
+    // Assim o botão "voltar" do telemóvel fecha a pesquisa em vez de sair da página.
+    history.pushState({ search: true }, '');
+  }
+  if (searching()) scrollTo({ top: 0, behavior: 'instant' });
+  drawHits();
 }
-function close() {
-  if (!searching()) return;
-  root.classList.remove('searching');
-  q.blur();
-  form.scrollIntoView({ block: 'start', behavior: 'instant' });
+function close(target = form) {
+  if (searching()) { root.classList.remove('searching'); q.blur(); }
+  hide();
+  target.scrollIntoView({ block: 'start', behavior: 'instant' });
 }
+function leave(target) {
+  if (searching() && history.state?.search) { goal = target; history.back(); } else close(target);
+}
+const toList = () => { q.blur(); leave(document.querySelector('.bar')); };
 // Só no fim do toque: se a página mudasse logo, o mesmo toque caía num dos resultados.
 q.addEventListener('click', open);
+// Antes de a página voltar a desenhar a lista.
 q.addEventListener('input', () => {
   open();
-  if (searching()) scrollTo({ top: 0, behavior: 'instant' });
-  // No computador, sobe a página se os resultados estiverem fora da vista.
-  else if (q.value && $('list').getBoundingClientRect().top > innerHeight * 0.6) form.scrollIntoView({ block: 'start', behavior: 'instant' });
+  // No computador, sobe a página se a lista não couber por baixo da caixa.
+  if (!searching() && q.value && q.getBoundingClientRect().bottom > innerHeight * 0.5) form.scrollIntoView({ block: 'start', behavior: 'instant' });
 });
-$('wipe').onclick = () => { reset(q); q.focus(); if (searching()) scrollTo({ top: 0, behavior: 'instant' }); };
-$('endSearch').onclick = () => { if (history.state?.search) history.back(); close(); };
-addEventListener('popstate', () => { if (!history.state?.search && location.hash === from) close(); });
-small.addEventListener('change', () => { if (!small.matches) close(); });
-$('list').addEventListener('click', () => { if (document.activeElement === q) q.blur(); }, true);
-// Ao percorrer os resultados, o teclado sai da frente.
-$('list').addEventListener('touchmove', () => { if (document.activeElement === q) q.blur(); }, { passive: true });
+form.addEventListener('submit', () => { if (q.value.trim()) toList(); });
+$('wipe').onclick = () => { reset(q); q.focus(); open(); };
+$('endSearch').onclick = () => leave(form);
+addEventListener('popstate', () => {
+  if (!searching() || history.state?.search || location.hash !== from) return;
+  const target = goal || form;
+  goal = null;
+  close(target);
+  // O browser repõe a posição antiga ao voltar atrás; a nossa fica por último.
+  setTimeout(() => target.scrollIntoView({ block: 'start', behavior: 'instant' }), 60);
+});
+small.addEventListener('change', () => { if (!small.matches && searching()) close(); });
+
+// ---------- Página aberta há muito tempo: ao voltar a ela, traz a versão nova ----------
+const version = (html) => /procura\.js\?v=(\d+)/.exec(html)?.[1];
+const mine = version(document.documentElement.innerHTML);
+let left = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { left = Date.now(); return; }
+  if (!mine || Date.now() - left < 6e4) return;
+  try {
+    const now = version(await (await fetch(location.pathname, { cache: 'no-cache' })).text());
+    if (now && now !== mine && !searching() && !active().length && !$('sheet').open) location.reload();
+  } catch {}
+});
 }

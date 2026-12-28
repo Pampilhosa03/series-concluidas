@@ -38,7 +38,8 @@
   <form id="filters" autocomplete="off" role="search" aria-label="Filtrar filmes">
     <div class="wide search"><label for="q">Procurar</label>
       <div class="field"><input type="search" id="q" placeholder="Nome do filme" enterkeyhint="search"><button type="button" id="wipe" aria-label="Apagar a pesquisa" hidden><svg viewBox="0 0 22 22" width="18" height="18" aria-hidden="true"><path d="M4 4l14 14M18 4L4 18" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/></svg></button></div>
-      <button type="button" id="endSearch" class="text">Fechar</button></div>
+      <button type="button" id="endSearch" class="text">Fechar</button>
+      <div id="hits" hidden></div><span id="hitCount" class="sr" role="status"></span></div>
     <label>Género<select id="genre"><option value="">Todos</option></select></label>
     <label>Média mínima<select id="min"><option value="0">Todas</option><option value="60">60 ou mais</option><option value="70">70 ou mais</option><option value="80">80 ou mais</option><option value="90">90 ou mais</option></select></label>
     <label class="order">Ordenar<select id="sort"><option value="date">Saíram há menos tempo</option><option value="known">Mais conhecidos</option><option value="cinema">Estreia no cinema mais recente</option><option value="media">Melhor média</option><option value="score">IMDb</option><option value="tomato">Rotten Tomatoes</option><option value="meta">Metascore</option></select></label>

@@ -61,15 +61,23 @@ function draw(keep) {
   const q = plain($('q').value.trim()), genre = $('genre').value, min = +$('min').value;
   const [from, to] = ($('size').value || '0-0').split('-').map(Number);
   const [since, until] = ($('year').value || '0-9999').split('-').map(Number);
-  shown = all.filter((s) => (!q || plain(s.title).includes(q)) && (!genre || genres(s).includes(genre))
+  // Quem procura uma série quer encontrá-la, seja qual for a aba.
+  const list = q ? every() : all;
+  shown = list.filter((s) => (!q || plain(s.title).includes(q)) && (!genre || genres(s).includes(genre))
     && (!to || (s.episodes >= from && s.episodes <= to)) && (!min || s.media >= min) && s.year >= since && s.year <= until
     && (!$('fresh').checked || isNew(s))).sort(SORT[$('sort').value]);
   if (q) shown.sort((a, b) => near(plain(a.title), q) - near(plain(b.title), q));
-  $('list').innerHTML = shown.slice(0, limit).map(card).join('') || '<li class="empty">Nenhuma série com estes filtros. Experimenta baixar a média mínima ou escolher outro género.</li>';
-  $('count').textContent = shown.length === all.length ? plural(all.length, 'série', 'séries') : `${shown.length} de ${all.length} séries`;
+  $('list').innerHTML = shown.slice(0, limit).map(card).join('') || `<li class="empty">${q ? 'Não encontrei essa série. Aqui só estão as que já acabaram ou estão quase a acabar.' : 'Nenhuma série com estes filtros. Experimenta baixar a média mínima ou escolher outro género.'}</li>`;
+  $('count').textContent = shown.length === list.length ? plural(list.length, 'série', 'séries') : `${shown.length} de ${list.length} séries`;
   $('more').hidden = shown.length <= limit;
   document.dispatchEvent(new Event('desenhada'));
 }
+
+window.sugestoes = () => {
+  const q = plain($('q').value.trim());
+  return [...shown].sort((a, b) => near(plain(a.title), q) - near(plain(b.title), q) || desc('votes')(a, b))
+    .map((s) => ({ href: '#' + id(s), cover: () => picture(s), title: esc(s.title), note: esc(finale(s) || [years(s), s.media != null && 'média ' + s.media].filter(Boolean).join(', ')) }));
+};
 
 // ---------- Ficha, com link próprio ----------
 const sheet = $('sheet');

@@ -98,6 +98,12 @@ function draw(keep) {
   document.dispatchEvent(new Event('desenhada'));
 }
 
+window.sugestoes = () => {
+  const q = plain($('q').value.trim());
+  return [...shown].sort((a, b) => rank(a, q) - rank(b, q) || desc('votes')(a, b))
+    .map((f) => ({ href: '#' + id(f), cover: () => picture(f, false, 92), title: esc(f.title), note: esc(when(f)) }));
+};
+
 // ---------- Ficha, com link próprio ----------
 const sheet = $('sheet');
 function fill(f) {
