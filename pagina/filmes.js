@@ -47,7 +47,7 @@ function when(f) {
   if (ready(f)) return !since(f) ? 'Já disponível' : since(f) === now() ? 'Saiu hoje' : 'Disponível desde ' + day(since(f));
   if (!f.out) return 'Ainda sem data';
   const n = until(f.out);
-  if (late(f)) return `Devia ter saído ${moment(f.at)}, mas ainda não está confirmado`;
+  if (late(f)) return `Previsto para ${moment(f.at).replace(/^a | às .*/g, '')}, mas ainda não apareceu em nenhuma loja`;
   const left = Math.ceil((Date.parse(f.at) - Date.now()) / 36e5);
   return `Sai ${moment(f.at)}, ` + (left <= 24 ? (left === 1 ? 'falta menos de 1 hora' : `faltam ${left} horas`) : n === 1 ? 'falta 1 dia' : `faltam ${n} dias`);
 }

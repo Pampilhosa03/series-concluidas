@@ -58,6 +58,14 @@ function midnight(day, tz) {
 const opening = (r) => midnight(r.day, /netflix|disney|hbo|^max$|paramount|peacock/i.test(r.note) ? 'America/Los_Angeles' : zone(r.land));
 const lisbon = (t) => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Lisbon' });
 
+// O TMDB guarda cada resposta até 8 horas, e um filme podia sair sem darmos por isso. Um pedido diferente traz dados
+// frescos (não usamos as imagens, e o TMDB ignora parâmetros inventados): a cada atualização nos que estão a sair (são poucos), de hora a hora nos outros que ainda não saíram.
+function fresh(f) {
+  if (!f || f.sure) return {};
+  const near = f.at && Math.abs(Date.parse(f.at) - Date.now()) < 7 * DAY;
+  return { include_image_language: 'x' + (near ? Date.now() : Math.floor(Date.now() / 36e5)) };
+}
+
 const latin = (t) => /^[\p{Script=Latin}\p{N}\p{P}\p{S}\p{Z}\p{M}]+$/u.test(t);
 function build(d, old = {}) {
   const dates = d.release_dates.results.flatMap((c) => c.release_dates.map((r) => ({ land: c.iso_3166_1, type: r.type, note: r.note || '', day: r.release_date.slice(0, 10) }))).sort((a, b) => a.day.localeCompare(b.day));
@@ -136,7 +144,7 @@ function notice(news) {
   const films = [];
   const failed = await each(ids, 8, 0, async (id) => {
     let d;
-    try { d = await tmdb('/movie/' + id, { append_to_response: 'release_dates,external_ids,watch/providers,translations,videos', include_video_language: 'pt,en,null' }); }
+    try { d = await tmdb('/movie/' + id, { append_to_response: 'release_dates,external_ids,watch/providers,translations,videos', include_video_language: 'pt,en,null', ...fresh(known.get(id)) }); }
     catch (e) { if (known.has(id)) films.push(known.get(id)); throw e; }
     const f = build(d, known.get(id));
     if (!f) return;
