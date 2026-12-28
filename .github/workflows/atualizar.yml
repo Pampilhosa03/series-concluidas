@@ -39,6 +39,8 @@ jobs:
       TZ: Europe/Lisbon
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main # a versão mais recente, mesmo que este pedido tenha ficado à espera de outro
       - name: Procurar séries novas
         id: procurar
         env:

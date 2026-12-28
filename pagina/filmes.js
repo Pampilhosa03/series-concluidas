@@ -5,7 +5,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeA
 const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const DAY = 864e5, PAGE = 60, HOME = 'Filmes para ver em casa';
-const now = () => new Date().toLocaleDateString('sv');
+// Datas e horas sempre em hora de Portugal, esteja quem estiver a ver onde estiver.
+const TZ = { timeZone: 'Europe/Lisbon' };
+const now = () => new Date().toLocaleDateString('sv', TZ);
 const until = (d) => Math.round((Date.parse(d) - Date.parse(now())) / DAY);
 const day = (d) => new Date(d + 'T00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', ...(Math.abs(until(d)) > 300 && { year: 'numeric' }) });
 const id = (f) => f.tmdb + '-' + plain(f.en).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -25,22 +27,32 @@ const sites = (f) => (f.score != null) + (tomato(f) != null) + (f.meta != null);
 const desc = (k) => (a, b) => (b[k] ?? -1) - (a[k] ?? -1);
 
 // ---------- Quando sai ----------
-// Os dados podem ter umas horas: um filme com data para hoje já conta como disponível.
-const ready = (f) => f.ready || (f.out && f.out <= now());
-const since = (f) => f.since || (ready(f) && f.out <= now() ? f.out : null);
+// Só conta como disponível quando alguma loja ou plataforma o tem; chegar o dia não basta.
+const ready = (f) => f.ready;
+const since = (f) => f.since;
+const hour = (t) => new Date(t).toLocaleTimeString('pt-PT', { ...TZ, hour: '2-digit', minute: '2-digit' });
+const late = (f) => !ready(f) && f.at && Date.parse(f.at) <= Date.now();
 const isNew = (f) => ready(f) && since(f) && until(since(f)) > -7;
 function about(d) {
   const n = +d.slice(8);
   const month = new Date(d + 'T00:00').toLocaleDateString('pt-PT', { month: 'long', ...(Math.abs(until(d)) > 300 && { year: 'numeric' }) });
   return (n <= 10 ? 'início de ' : n <= 20 ? 'meados de ' : 'fim de ') + month;
 }
+// Dia e hora por extenso: "hoje às 05:00", "a 8 de janeiro às 08:00".
+function moment(t) {
+  const d = new Date(t).toLocaleDateString('sv', TZ), n = until(d);
+  return `${n === 0 ? 'hoje' : n === 1 ? 'amanhã' : n === -1 ? 'ontem' : 'a ' + day(d)} às ${hour(t)}`;
+}
 function when(f) {
   if (ready(f)) return !since(f) ? 'Já disponível' : since(f) === now() ? 'Saiu hoje' : 'Disponível desde ' + day(since(f));
   if (!f.out) return 'Ainda sem data';
   const n = until(f.out);
-  return n === 1 ? 'Sai amanhã' : `Sai a ${day(f.out)}, faltam ${n} dias`;
+  if (late(f)) return `Devia ter saído ${moment(f.at)}, mas ainda não está confirmado`;
+  const left = Math.ceil((Date.parse(f.at) - Date.now()) / 36e5);
+  return `Sai ${moment(f.at)}, ` + (left <= 24 ? (left === 1 ? 'falta menos de 1 hora' : `faltam ${left} horas`) : n === 1 ? 'falta 1 dia' : `faltam ${n} dias`);
 }
 function guess(f) {
+  if (late(f)) return f.next && Date.parse(f.next) > Date.now() ? 'Próxima hora provável: ' + moment(f.next) : '';
   if (ready(f) || f.out || !f.guess || until(f.guess[1]) <= 0) return '';
   const [from, to] = f.guess.map(about);
   return 'Estimativa: ' + (until(f.guess[0]) <= 0 ? 'até ' + to : from === to ? to : `entre ${from} e ${to}`);
@@ -53,8 +65,8 @@ function portugal(f) {
 let lists = { ready: [], soon: [] }, tab = 'ready', shown = [], limit = PAGE, texts = null;
 const all = () => [...lists.ready, ...lists.soon];
 const NOTE = {
-  ready: 'Já saíram oficialmente em digital, com boa qualidade.',
-  soon: 'Primeiro os que têm data marcada. As estimativas são contas nossas, com base no tempo que os outros filmes têm demorado.',
+  ready: 'Já saíram oficialmente em digital, com boa qualidade. Os mais recentes estão confirmados em pelo menos uma loja ou plataforma.',
+  soon: 'As horas são de Portugal. São as habituais de cada plataforma, porque quase nunca são anunciadas. Um filme só passa para "Já disponíveis" quando alguma loja ou plataforma o tiver mesmo. As estimativas são contas nossas, com base no tempo que os outros filmes têm demorado.',
 };
 
 const card = (f, n) => {
@@ -65,7 +77,7 @@ const card = (f, n) => {
 <p>${esc(f.genres.slice(0, 2).join(', '))}</p></a></li>`;
 };
 
-const byDate = { ready: (a, b) => (since(b) || '').localeCompare(since(a) || '') || desc('votes')(a, b), soon: (a, b) => !a.out - !b.out || (a.out || a.guess?.[1] || '9').localeCompare(b.out || b.guess?.[1] || '9') || desc('votes')(a, b) };
+const byDate = { ready: (a, b) => (since(b) || '').localeCompare(since(a) || '') || desc('votes')(a, b), soon: (a, b) => !a.out - !b.out || (a.at || a.guess?.[1] || '9').localeCompare(b.at || b.guess?.[1] || '9') || desc('votes')(a, b) };
 const cinema = (f) => f.here || f.start;
 const SORT = { date: (a, b) => byDate[tab](a, b), known: desc('votes'), cinema: (a, b) => cinema(b).localeCompare(cinema(a)), media: (a, b) => (sites(b) > 1) - (sites(a) > 1) || desc('media')(a, b), score: desc('score'), tomato: (a, b) => (tomato(b) ?? -1) - (tomato(a) ?? -1), meta: desc('meta') };
 const active = () => $('q').value.trim() || $('genre').value || $('min').value !== '0';

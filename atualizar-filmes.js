@@ -46,9 +46,21 @@ async function candidates() {
   return ids;
 }
 
+// O TMDB só dá o dia. As lojas abrem à meia-noite do país onde o filme sai; as plataformas americanas lançam
+// para todo o mundo à meia-noite de Los Angeles. Daqui sai a hora provável, que a página mostra em hora de Portugal.
+const ZONES = { US: 'America/New_York', CA: 'America/New_York', BR: 'America/Sao_Paulo', MX: 'America/Mexico_City', AU: 'Australia/Sydney', RU: 'Europe/Moscow', PT: 'Europe/Lisbon', ES: 'Europe/Madrid', DE: 'Europe/Berlin', AR: 'America/Argentina/Buenos_Aires', CL: 'America/Santiago', NZ: 'Pacific/Auckland', CN: 'Asia/Shanghai', ID: 'Asia/Jakarta', UA: 'Europe/Kyiv' };
+const zone = (land) => ZONES[land] || new Intl.Locale('und', { region: land }).getTimeZones?.()?.[0] || 'UTC';
+function midnight(day, tz) {
+  const utc = Date.parse(day + 'T00:00:00Z');
+  const offset = (t) => Date.parse(new Date(t).toLocaleString('sv', { timeZone: tz }).replace(' ', 'T') + 'Z') - t;
+  return utc - offset(utc - offset(utc));
+}
+const opening = (r) => midnight(r.day, /netflix|disney|hbo|^max$|paramount|peacock/i.test(r.note) ? 'America/Los_Angeles' : zone(r.land));
+const lisbon = (t) => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Lisbon' });
+
 const latin = (t) => /^[\p{Script=Latin}\p{N}\p{P}\p{S}\p{Z}\p{M}]+$/u.test(t);
 function build(d, old = {}) {
-  const dates = d.release_dates.results.flatMap((c) => c.release_dates.map((r) => ({ land: c.iso_3166_1, type: r.type, day: r.release_date.slice(0, 10) }))).sort((a, b) => a.day.localeCompare(b.day));
+  const dates = d.release_dates.results.flatMap((c) => c.release_dates.map((r) => ({ land: c.iso_3166_1, type: r.type, note: r.note || '', day: r.release_date.slice(0, 10) }))).sort((a, b) => a.day.localeCompare(b.day));
   const first = (types, land) => dates.find((r) => types.includes(r.type) && (!land || r.land === land))?.day;
   const start = first([2, 3]);
   if (!start || start > today) return null;
@@ -59,12 +71,15 @@ function build(d, old = {}) {
   if (!known && !here && d.vote_count < 20 && d.popularity < 12) return null;
 
   // Uma data digital muito antes da estreia é engano.
-  const digital = dates.filter((r) => r.type === 4 && r.day >= shift(start, -30));
-  const out = digital[0]?.day ?? null;
-  const pt = digital.find((r) => r.land === 'PT')?.day ?? null;
-  // Só compra não conta: costuma ser pré-venda.
-  const offered = Object.values(d['watch/providers'].results).some((v) => v.flatrate || v.rent || v.free || v.ads);
-  const f = { ...old, tmdb: d.id, imdb: d.external_ids.imdb_id, year: +start.slice(0, 4), start, here: here ?? null, wide: first([3]) ?? null, out, pt };
+  const digital = dates.filter((r) => r.type === 4 && r.day >= shift(start, -30)).map((r) => ({ ...r, at: opening(r) })).sort((a, b) => a.at - b.at);
+  const at = digital[0]?.at ?? null;
+  const out = at && lisbon(at);
+  const here4 = digital.find((r) => r.land === 'PT');
+  const pt = here4 ? lisbon(here4.at) : null;
+  // Só compra não conta antes da hora: costuma ser pré-venda (a CosmoGo põe-na meses antes).
+  const offered = Object.values(d['watch/providers'].results).some((v) => v.flatrate || v.rent || v.free || v.ads
+    || (at && at <= Date.now() && v.buy?.some((p) => p.provider_name !== 'CosmoGo')));
+  const f = { ...old, tmdb: d.id, imdb: d.external_ids.imdb_id, year: +start.slice(0, 4), start, here: here ?? null, wide: first([3]) ?? null, out, at: at && new Date(at).toISOString(), pt };
   const english = d.translations.translations.find((t) => t.iso_639_1 === 'en' && t.data.title)?.data.title;
   f.en = d.original_language === 'en' ? d.original_title : english || d.original_title;
   f.title = latin(d.title) ? d.title : f.en;
@@ -72,11 +87,16 @@ function build(d, old = {}) {
   f.minutes = d.runtime || null;
   f.poster = d.poster_path;
   const clips = d.videos.results.filter((v) => v.site === 'YouTube' && v.type === 'Trailer');
-  f.trailer = (clips.find((v) => v.iso_639_1 === 'pt' && v.iso_3166_1 === 'PT') || clips.find((v) => v.official && v.iso_639_1 === 'en') || clips.find((v) => v.iso_639_1 === 'en') || clips[0])?.key ?? null;
+  f.trailer = (clips.find((v) => v.iso_639_1 === 'pt' && v.iso_3166_1 === 'PT') || clips.find((v) => v.official && v.iso_639_1 === 'en') || clips.find((v) => v.iso_639_1 === 'en') || clips[0])?.key ?? old.trailer ?? null;
   // Já se vê nalgum sítio, mas sem data conhecida: conta o dia em que deu por isso.
-  f.since = out && out <= today ? out : offered ? old.since ?? (known && !old.ready ? today : null) : null;
+  // A data, sozinha, não chega: só saiu quando alguém o tem. Ao fim de uma semana sem confirmação, vale a data.
+  f.sure = Boolean(offered);
+  f.ready = f.sure || Boolean(at && Date.now() - at > 7 * DAY);
+  // Se a primeira hora passou sem ninguém o ter, a seguinte (noutro país) é a próxima oportunidade.
+  const later = !f.ready && at <= Date.now() && digital.find((r) => r.at > Date.now());
+  f.next = later ? new Date(later.at).toISOString() : null;
+  f.since = !f.ready ? null : out && out <= today ? out : old.since ?? (known && !old.ready ? today : null);
   f.big = Boolean(old.big || d.popularity >= 20); // os pequenos demoram tempos muito diferentes
-  f.ready = Boolean(offered || (out && out <= today));
   return f;
 }
 
@@ -139,7 +159,7 @@ function notice(news) {
 
   // Avisa uma vez por filme, e nunca de noite. Os que já entram disponíveis não são novidade.
   const hour = new Date().getHours();
-  const news = films.filter((f) => f.ready && !f.told && known.has(f.tmdb) && known.get(f.tmdb).told === false);
+  const news = films.filter((f) => f.sure && !f.told && known.has(f.tmdb) && known.get(f.tmdb).told === false);
   const tell = news.length && hour >= 9 && hour < 23 && process.env.AVISO_FICHEIRO;
   for (const f of films) if (!news.includes(f) || tell) f.told = f.ready;
   if (tell) fs.writeFileSync(process.env.AVISO_FICHEIRO, notice(news));
@@ -150,7 +170,7 @@ function notice(news) {
   if (!fs.existsSync(TEXTS) || fs.readFileSync(TEXTS, 'utf8') !== book) fs.writeFileSync(TEXTS, book);
   if (body !== (old?.films || []).map((f) => JSON.stringify(f)).join(',\n')) fs.writeFileSync(DATA, `{"updated":"${new Date().toISOString()}","films":[\n${body}\n]}\n`);
   const n = (test) => films.filter(test).length;
-  console.log(`OK. ${films.length} filmes: ${n((f) => f.ready)} disponíveis, ${n((f) => !f.ready && f.out)} com data, ${n((f) => f.guess)} com estimativa, ${n((f) => !f.ready && !f.out && !f.guess)} sem data; IMDb ${n((f) => f.score != null)}, média ${n((f) => f.media != null)}; ${failed} falhas. Avisos: ${tell ? news.length : 0}.`);
+  console.log(`OK. ${films.length} filmes: ${n((f) => f.ready)} disponíveis, ${n((f) => !f.ready && f.out)} com data (${n((f) => !f.ready && f.at && Date.parse(f.at) <= Date.now())} por confirmar), ${n((f) => f.guess)} com estimativa, ${n((f) => !f.ready && !f.out && !f.guess)} sem data; IMDb ${n((f) => f.score != null)}, média ${n((f) => f.media != null)}; ${failed} falhas. Avisos: ${tell ? news.length : 0}.`);
 })().catch((e) => {
   console.log('::warning::Filmes: ' + e.message.replace(/\s+/g, ' '));
   process.exitCode = 1;
