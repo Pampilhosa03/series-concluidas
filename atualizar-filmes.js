@@ -6,12 +6,13 @@
 const fs = require('fs');
 const path = require('path');
 const { each, imdbScores, scores, average } = require('./atualizar-pagina.js');
-const { tmdb, openBook } = require('./tmdb.js');
+const { tmdb, openBook, service } = require('./tmdb.js');
 const DATA = path.join(__dirname, 'pagina', 'filmes.json');
 const TEXTS = path.join(__dirname, 'pagina', 'filmes-resumos.json');
 const PLACES = path.join(__dirname, 'pagina', 'filmes-onde.json');
 const DAY = 864e5;
 const WINDOW = 240; // dias que um filme fica na lista depois de estrear
+const DOUBT = 90; // até quantos dias depois da estreia se desconfia de um filme que só um serviço diz ter
 
 const iso = (d) => d.toLocaleDateString('sv'); // data local, AAAA-MM-DD
 const today = iso(new Date());
@@ -78,6 +79,10 @@ function build(d, old = {}) {
   // Só compra não conta antes da hora: costuma ser pré-venda (a CosmoGo põe-na meses antes).
   const offered = Object.values(d['watch/providers'].results).some((v) => v.flatrate || v.rent || v.free || v.ads
     || (at && at <= Date.now() && v.buy?.some((p) => p.provider_name !== 'CosmoGo')));
+  // Um só serviço, num só país e sem data de saída que o confirme, costuma ser engano do JustWatch (o Illico+ do Canadá
+  // deu o Duna: Parte Três duas semanas depois da estreia). Não conta, e desfaz o que já tenha sido dado como certo.
+  const sellers = new Set(Object.entries(d['watch/providers'].results).flatMap(([land, v]) => [v.flatrate, v.rent, v.free, v.ads].flatMap((l) => l || []).map((p) => land + ' ' + service(p.provider_name))));
+  const doubtful = sellers.size === 1 && !(at && at <= Date.now()) && gap(start, today) < DOUBT;
   const f = { ...old, tmdb: d.id, imdb: d.external_ids.imdb_id, year: +start.slice(0, 4), start, here: here ?? null, wide: first([3]) ?? null, out, at: at && new Date(at).toISOString(), pt };
   const english = d.translations.translations.find((t) => t.iso_639_1 === 'en' && t.data.title)?.data.title;
   f.en = d.original_language === 'en' ? d.original_title : english || d.original_title;
@@ -90,8 +95,8 @@ function build(d, old = {}) {
   // Já se vê nalgum sítio, mas sem data conhecida: conta o dia em que deu por isso.
   // A data, sozinha, não chega: só saiu quando alguém o tem. Ao fim de uma semana sem confirmação, vale a data.
   // Depois de confirmado fica confirmado, e guarda-se quando: pode ter saído mais tarde do que o previsto.
-  f.sure = Boolean(old.sure || offered);
-  f.seen = old.seen ?? (f.sure && old.sure === false ? new Date().toISOString() : null);
+  f.sure = !doubtful && Boolean(old.sure || offered);
+  f.seen = !f.sure ? null : old.seen ?? (old.sure === false ? new Date().toISOString() : null);
   f.ready = f.sure || Boolean(at && Date.now() - at > 7 * DAY);
   // Se a primeira hora passou sem ninguém o ter, a seguinte (noutro país) é a próxima oportunidade.
   const later = !f.ready && at <= Date.now() && digital.find((r) => r.at > Date.now());

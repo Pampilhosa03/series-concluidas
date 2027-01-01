@@ -15,6 +15,8 @@ async function tmdb(p, query = {}) {
   }
 }
 
+const service = (n) => n.replace(/ (Standard |Basic )?with Ads$| (Amazon|Apple TV|Roku Premium) Channel *$/i, '').trim(); // o mesmo serviço, vendido de outra forma
+
 // O ficheiro tem os nomes uma só vez ("names"); cada país aponta para eles: [com subscrição, grátis, alugar ou comprar].
 const same = (n) => n.toLowerCase().replace(/\+/g, 'plus').replace(/\s/g, ''); // "MGM+" e "MGM Plus"
 function openBook(file) {
@@ -24,7 +26,7 @@ function openBook(file) {
   const list = (...lists) => [...new Set(lists.flat().filter((p) => p && p.provider_name !== 'CosmoGo') // a CosmoGo põe à venda meses antes
     .sort((a, b) => a.display_priority - b.display_priority || a.provider_id - b.provider_id)
     .map((p) => {
-      const name = p.provider_name.replace(/ (Standard |Basic )?with Ads$| (Amazon|Apple TV|Roku Premium) Channel *$/i, '').trim();
+      const name = service(p.provider_name);
       if (!index.has(same(name))) index.set(same(name), names.push(name) - 1);
       return index.get(same(name));
     }))].slice(0, 12);
@@ -45,4 +47,4 @@ function openBook(file) {
     },
   };
 }
-module.exports = { tmdb, openBook };
+module.exports = { tmdb, openBook, service: (n) => same(service(n)) };
